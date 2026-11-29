@@ -905,13 +905,20 @@ window.LegalInheritanceEngine = {
     const targetAsset = s.assets[listKey][idx];
     let proxyRes = null;
     if (this.isTrustOffshore(s)) {
-      proxyRes = this._chargeOffshoreAssetProxy(s, 'in', targetAsset.value || 0, proxyChannel);
-      if (!proxyRes.ok) return proxyRes;
+      proxyRes = this._chargeOffshoreAssetProxy(s, 'in', targetAsset.value || 0, proxyChannel, targetAsset.name);
+      if (!proxyRes.ok) {
+        if (proxyRes.intercepted) {
+          s.assets[listKey].splice(idx, 1);
+          GameState.save();
+        }
+        return proxyRes;
+      }
     }
 
     const [asset] = s.assets[listKey].splice(idx, 1);
     s.familyTrust.assets.push({
       ...asset,
+      condition: typeof asset.condition === 'number' ? asset.condition : 100,
       trustAssetType: assetType
     });
     this._adjustTrustBasis(s, Math.max(0, Math.round(asset.value || 0)));
@@ -925,6 +932,36 @@ window.LegalInheritanceEngine = {
     GameState.addJournalEntry(`🏛️ Aset ${asset.name} (${Utils.formatMoney(asset.value || 0, s.countryId)}) dipindahkan ke dalam Tabung Yayasan Keluarga.`);
     GameState.save();
     return { ok: true, msg: `${asset.name} berjaya dipindahkan ke Yayasan Keluarga!` };
+  },
+
+  maintainTrustCollectible(s, uid) {
+    if (!s) return { ok: false, msg: 'Keadaan watak tidak sah.' };
+    this.ensureFamilyTrust(s);
+    if (s.prison && s.prison.inPrison) return { ok: false, msg: 'Penyelenggaraan koleksi disekat semasa dalam tahanan.' };
+    const col = (s.familyTrust.assets || []).find(x => x && x.uid === uid && x.trustAssetType === 'collectible');
+    if (!col) return { ok: false, msg: 'Koleksi Yayasan tidak ditemui.' };
+    const curCond = typeof col.condition === 'number' ? col.condition : 100;
+    if (curCond >= 100) return { ok: false, msg: `${col.name} sudah berada dalam keadaan sempurna (100%).` };
+    const cost = (window.AssetsEngine && AssetsEngine.getCollectibleMaintainCost)
+      ? AssetsEngine.getCollectibleMaintainCost(s, col)
+      : Math.max(Math.max(1, Utils.usdToLocal(100, s.countryId || 'MY')), Math.round((col.value || col.purchasePrice || 0) * 0.03));
+    let sourceLabel = 'Tabung Yayasan';
+    if ((s.familyTrust.balance || 0) >= cost) {
+      s.familyTrust.balance = Math.max(0, Math.round((s.familyTrust.balance || 0) - cost));
+      this.logTrustCashFlow(s, -cost, `Selenggara Koleksi Yayasan (${col.name})`, 'penyelenggaraan');
+    } else if ((s.money || 0) >= cost) {
+      sourceLabel = 'akaun peribadi';
+      s.money = Math.round((s.money || 0) - cost);
+      if (window.GameState && GameState.logCashFlow) {
+        GameState.logCashFlow(s, -cost, `Selenggara Koleksi Yayasan (${col.name})`, 'yayasan');
+      }
+    } else {
+      return { ok: false, msg: `Baki Tabung Yayasan dan tunai peribadi tidak mencukupi — kos selenggara ialah ${Utils.formatMoney(cost, s.countryId)}.` };
+    }
+    col.condition = 100;
+    GameState.addJournalEntry(`🛠️ Koleksi Yayasan (${col.name}) diselenggara sepenuhnya ke 100% (${Utils.formatMoney(cost, s.countryId)} daripada ${sourceLabel}).`);
+    GameState.save();
+    return { ok: true, msg: `${col.name} selesai diselenggara ke 100% (ditolak daripada ${sourceLabel})!` };
   },
 
   withdrawAssetFromTrust(s, uid, proxyChannel = null) {
@@ -949,8 +986,14 @@ window.LegalInheritanceEngine = {
     }
     let proxyRes = null;
     if (this.isTrustOffshore(s)) {
-      proxyRes = this._chargeOffshoreAssetProxy(s, 'out', targetAsset.value || 0, proxyChannel);
-      if (!proxyRes.ok) return proxyRes;
+      proxyRes = this._chargeOffshoreAssetProxy(s, 'out', targetAsset.value || 0, proxyChannel, targetAsset.name);
+      if (!proxyRes.ok) {
+        if (proxyRes.intercepted) {
+          s.familyTrust.assets.splice(idx, 1);
+          GameState.save();
+        }
+        return proxyRes;
+      }
     }
 
     const [asset] = s.familyTrust.assets.splice(idx, 1);
@@ -1275,7 +1318,30 @@ window.LegalInheritanceEngine = {
       }
     }
     s.familyTrust.proxyUsedUsdThisYear[channel] = Math.round((s.familyTrust.proxyUsedUsdThisYear[channel] || 0) + amountUsd);
-    if (channel === 'shadow') this._applyShadowProxyRisk(s, val);
+    if (channel === 'shadow') {
+      const riskRes = this._applyShadowProxyRisk(s, val);
+      if (riskRes && riskRes.intercepted) {
+        const fineBase = riskRes.extraFine || 0;
+        let paidFine = 0;
+        if (direction === 'out' && (s.familyTrust.balance || 0) > 0) {
+          paidFine = Math.min(Math.max(0, Math.round(s.familyTrust.balance || 0)), fineBase);
+          s.familyTrust.balance = Math.max(0, Math.round((s.familyTrust.balance || 0) - paidFine));
+          if (paidFine > 0) this.logTrustCashFlow(s, -paidFine, 'Denda Sitaan Aset (Proksi Bayangan)', 'denda');
+        } else {
+          paidFine = Math.min(Math.max(0, Math.round(s.money || 0)), fineBase);
+          s.money = Math.max(0, Math.round((s.money || 0) - paidFine));
+          if (paidFine > 0 && window.GameState && GameState.logCashFlow) {
+            GameState.logCashFlow(s, -paidFine, 'Denda Sitaan Aset (Proksi Bayangan)', 'guaman');
+          }
+        }
+        return {
+          ok: false,
+          intercepted: true,
+          extraFine: paidFine,
+          msg: `🚨 Aset dipintas pihak berkuasa melalui Proksi Bayangan! Keseluruhan aset disita 100% dan denda tambahan ${Utils.formatMoney(paidFine, s.countryId)} dikenakan.`
+        };
+      }
+    }
     const channelLabel = channel === 'shadow' ? 'Ejen Proksi Bayangan' : 'Firma Guaman Rasmi';
     return { ok: true, channel, proxyFee, channelLabel };
   },
@@ -1296,6 +1362,8 @@ window.LegalInheritanceEngine = {
 
     if (window.Utils && Utils.chance && Utils.chance(interceptProb)) {
       const seized = Math.max(0, Math.round(Number(amt) || 0));
+      const finePct = 0.20 + Math.random() * 0.15;
+      const extraFine = Math.max(Utils.usdToLocal(2500, s.countryId || 'MY'), Math.round(seized * finePct));
       const heatGain = usdVal >= 1000000 ? 35 : usdVal >= 100000 ? 30 : 25;
       ft.underAudit = true;
       ft.auditHeat = Math.min(5, Number(((ft.auditHeat || 0) + 2.5).toFixed(2)));
@@ -1310,15 +1378,15 @@ window.LegalInheritanceEngine = {
         s.alignment.karma = Math.min(100, Math.max(-100, (Number(s.alignment.karma) || 0) - 15));
       }
       GameState.addJournalEntry(
-        `🚨 Pemindahan melalui Proksi Bayangan dipintas pihak berkuasa kewangan & polis! Keseluruhan ${Utils.formatMoney(seized, s.countryId)} disita tanpa baki dipulangkan, rekod jenayah kewangan dicatatkan, dan pihak berkuasa kini memantau rapat akaun anda.`,
+        `🚨 Pemindahan melalui Proksi Bayangan dipintas pihak berkuasa kewangan & polis! Keseluruhan nilai ${Utils.formatMoney(seized, s.countryId)} disita 100% bersama denda tambahan ${Utils.formatMoney(extraFine, s.countryId)}, dan rekod jenayah kewangan dicatatkan.`,
         'warning'
       );
-      return { intercepted: true, seized, returned: 0 };
+      return { intercepted: true, seized, extraFine, returned: 0 };
     }
 
     ft.offshoreAuditRisk = Math.min(0.75, Number(((ft.offshoreAuditRisk || 0) + 0.10).toFixed(2)));
     ft.auditHeat = Math.min(5, Number(((ft.auditHeat || 0) + 1).toFixed(2)));
-    return { intercepted: false, seized: 0, returned: 0 };
+    return { intercepted: false, seized: 0, extraFine: 0, returned: 0 };
   },
 
   depositFamilyTrust(s, amount, proxyChannel = null) {

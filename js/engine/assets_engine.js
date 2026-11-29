@@ -1513,21 +1513,39 @@ window.AssetsEngine = {
     return { ok: true, msg: mysteryNote ? mysteryNote.trim() : `Tahniah! Anda memenangi lelongan ${col.name}!` };
   },
 
-  toggleHeirloom(uid) {
+  getCollectibleMaintainCost(s, col) {
+    const val = Math.max(0, Number(col && (col.value || col.purchasePrice)) || 0);
+    return Math.max(Math.max(1, Utils.usdToLocal(100, (s && s.countryId) || 'MY')), Math.round(val * 0.03));
+  },
+
+  maintainCollectible(uid, source = 'personal') {
     const s = GameState.current;
+    return this.maintainCollectionItem(s, uid, source);
+  },
+
+  maintainCollectionItem(s, uid, source = 'personal') {
+    if (!s) return { ok: false, msg: 'Keadaan watak tidak sah.' };
     this.ensureFields(s);
-    const c = s.assets.collectibles.find(x => x.uid === uid);
+    if (s.prison && s.prison.inPrison) return { ok: false, msg: 'Penyelenggaraan koleksi disekat semasa dalam tahanan.' };
+    if (source === 'trust' && window.LegalInheritanceEngine && LegalInheritanceEngine.maintainTrustCollectible) {
+      return LegalInheritanceEngine.maintainTrustCollectible(s, uid);
+    }
+    const c = (s.assets.collectibles || []).find(x => x && x.uid === uid);
     if (!c) return { ok: false, msg: 'Koleksi tidak ditemui.' };
-    c.isHeirloom = !c.isHeirloom;
-    if (c.isHeirloom && window.Dynasty) Dynasty.adjustReputation(3);
-    GameState.addJournalEntry(
-      c.isHeirloom
-        ? `👑 Anda mengisytiharkan ${c.icon} ${c.name} sebagai PUSAKA KELUARGA yang akan diwarisi merentas generasi!`
-        : `📦 ${c.name} dikeluarkan daripada senarai Pusaka Keluarga.`,
-      'milestone'
-    );
+    const curCond = typeof c.condition === 'number' ? c.condition : 100;
+    if (curCond >= 100) return { ok: false, msg: `${c.name} sudah berada dalam keadaan sempurna (100%).` };
+    const cost = this.getCollectibleMaintainCost(s, c);
+    if ((s.money || 0) < cost) {
+      return { ok: false, msg: `Baki tunai tidak mencukupi — kos selenggara ialah ${Utils.formatMoney(cost, s.countryId)}.` };
+    }
+    s.money = Math.round((s.money || 0) - cost);
+    if (window.GameState && GameState.logCashFlow) {
+      GameState.logCashFlow(s, -cost, `Selenggara Koleksi (${c.name})`, 'gaya_hidup');
+    }
+    c.condition = 100;
+    GameState.addJournalEntry(`🛠️ ${c.name} telah diselenggara sepenuhnya ke 100% (${Utils.formatMoney(cost, s.countryId)} daripada akaun peribadi).`);
     GameState.save();
-    return { ok: true, msg: c.isHeirloom ? 'Ditandakan sebagai Pusaka Keluarga!' : 'Status Pusaka dikeluarkan.' };
+    return { ok: true, msg: `${c.name} selesai diselenggara ke 100% (ditolak daripada akaun peribadi)!` };
   },
 
   getCollectibleDisplayFinances(s, col) {

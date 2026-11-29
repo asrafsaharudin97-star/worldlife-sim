@@ -1752,7 +1752,7 @@ window.Modals = {
             <div class="mig-title">🕶️ Ejen Proksi Bayangan (Kurier Luar Pesisir)</div>
             <span class="cat-badge" style="background:#fef3c7;color:#92400e;">Yuran 1.5%</span>
           </div>
-          <p style="font-size:12px;color:#475569;margin:6px 0 6px;">Yuran lebih rendah melalui rangkaian proksi peribadi, namun berisiko menarik perhatian pihak berkuasa cukai.</p>
+          <p style="font-size:12px;color:#b45309;margin:6px 0 6px;"><strong>Risiko tinggi:</strong> jika dipintas pihak berkuasa, keseluruhan aset/dana akan disita sepenuhnya dan anda akan dikenakan denda berat.</p>
           <div style="font-size:11px;color:#334155;margin-bottom:6px;line-height:1.5;">
             📊 Baki Had Tahun Ini: <strong>${fmtUsdShort(remShdUsd)} / $5M USD</strong> <span style="color:#64748b;">(~${fmt(remShdLocal)})</span><br/>
             💵 Min: <strong>$10K USD</strong> <span style="color:#64748b;">(~${fmt(minShdLocal)})</span> • Terbuka kepada semua Yayasan aktif
@@ -2581,14 +2581,19 @@ window.Modals = {
                       ${isProp
                         ? `Hartanah Yayasan • Kondisi: <strong>${cond}%</strong>${cond <= 50 ? ' (Perlu baik pulih >50%)' : ''}`
                         : isCol
-                          ? (a.isDisplayed && colFin
-                              ? `🏛️ Dipamerkan di Galeri • Royalti Bersih: <strong style="color:#16a34a;">+${fmt(colFin.netRoyalty)}/thn</strong> (Insurans: -${fmt(colFin.annualInsurance)}/thn)`
-                              : `📦 Disimpan dalam peti • Tekan Pamerkan untuk jana royalti galeri tahunan`)
-                          : 'Kenderaan Yayasan'}
+                          ? `Keadaan: <strong>${typeof a.condition === 'number' ? Utils.clamp(Math.round(a.condition), 0, 100) : 100}%</strong> • ${a.isDisplayed && colFin
+                              ? `🏛️ Dipamerkan di Galeri • Royalti Bersih: <strong style="color:#16a34a;">+${fmt(colFin.netRoyalty)}/thn</strong>`
+                              : `📦 Disimpan dalam peti Yayasan`}`
+                          : 'Aset Yayasan'}
                     </div>
                     <div style="display:flex;gap:5px;flex-wrap:wrap;">
                       ${isProp ? `<button type="button" class="btn-sm primary btn-trust-rent-prop" data-uid="${a.uid}" style="flex:1;">${a.rented ? 'Henti Sewa' : '🔑 Sewakan'}</button>` : ''}
                       ${isProp ? `<button type="button" class="btn-sm secondary btn-trust-repair-prop" data-uid="${a.uid}" style="flex:1;" ${cond >= 100 ? 'disabled' : ''}>🔧 Baik Pulih${cond < 100 ? ` (${fmt(repairCost)})` : ''}</button>` : ''}
+                      ${isCol ? (() => {
+                        const cCond = typeof a.condition === 'number' ? Utils.clamp(Math.round(a.condition), 0, 100) : 100;
+                        const cMaint = (window.AssetsEngine && AssetsEngine.getCollectibleMaintainCost) ? AssetsEngine.getCollectibleMaintainCost(s, a) : Math.max(1, Utils.usdToLocal(100, s.countryId || 'MY'));
+                        return `<button type="button" class="btn-sm ${cCond < 100 ? 'primary' : 'secondary'} btn-trust-col-maintain" data-uid="${a.uid}" style="flex:1;" ${cCond >= 100 ? 'disabled' : ''}>${cCond < 100 ? `🛠️ Selenggara (${fmt(cMaint)})` : '✓ Keadaan Sempurna'}</button>`;
+                      })() : ''}
                       ${isCol ? `<button type="button" class="btn-sm primary btn-trust-disp-col" data-uid="${a.uid}" style="flex:1;">${a.isDisplayed ? '📦 Henti Pamer' : '🏛️ Pamerkan'}</button>` : ''}
                       <button type="button" class="btn-sm secondary btn-trust-sell-asset" data-uid="${a.uid}" style="flex:1;color:#dc2626;">${isCol ? '🔨 Lelong' : '💵 Jual'} (Cukai ${corpTaxPct}%)</button>
                       <button type="button" class="btn-sm secondary btn-trust-out-asset" data-uid="${a.uid}" style="flex:1;">📤 Keluarkan</button>
@@ -2881,6 +2886,15 @@ window.Modals = {
     document.querySelectorAll('.btn-trust-repair-prop').forEach(btn => {
       btn.addEventListener('click', () => {
         const res = LegalInheritanceEngine.repairTrustProperty(s, btn.dataset.uid);
+        App.toast(res.msg, res.ok ? 'success' : 'error');
+        App.renderAll();
+        this.showWasiatModal(onBack);
+      });
+    });
+
+    document.querySelectorAll('.btn-trust-col-maintain').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const res = LegalInheritanceEngine.maintainTrustCollectible(s, btn.dataset.uid);
         App.toast(res.msg, res.ok ? 'success' : 'error');
         App.renderAll();
         this.showWasiatModal(onBack);

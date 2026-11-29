@@ -253,22 +253,26 @@ window.AssetModals = {
       html += `<div class="section-heading">💎 Koleksi &amp; Pusaka Keluarga (${s.assets.collectibles.length})</div>`;
       s.assets.collectibles.forEach(col => {
         const fin = AssetsEngine.getCollectibleDisplayFinances(s, col);
-        const estMaint = Math.max(Math.max(1, Utils.usdToLocal(100, s.countryId || 'MY')), Math.round((col.value || col.purchasePrice || 0) * (col.isDisplayed ? 0.03 : 0.01)));
+        const colCond = typeof col.condition === 'number' ? Utils.clamp(Math.round(col.condition), 0, 100) : 100;
+        const estMaint = (AssetsEngine.getCollectibleMaintainCost)
+          ? AssetsEngine.getCollectibleMaintainCost(s, col)
+          : Math.max(Math.max(1, Utils.usdToLocal(100, s.countryId || 'MY')), Math.round((col.value || col.purchasePrice || 0) * 0.03));
         html += `
-          <div class="migration-card ${col.isHeirloom ? 'rare-activity' : ''}">
+          <div class="migration-card">
             <div class="mig-head">
               <div class="mig-title">
                 ${col.icon} ${Utils.escapeHtml(col.name)}
-                ${col.isHeirloom ? `<span class="rare-gold-tag">👑 PUSAKA GEN ${col.ageInGenerations || 1}</span>` : ''}
                 ${col.isDisplayed ? `<span class="cat-badge synergy">🏛️ Dipamerkan</span>` : ''}
               </div>
               <strong style="color:#16a34a;">${Utils.formatMoney(col.value, s.countryId, true)}</strong>
             </div>
-            ${col.isDisplayed
-              ? `<div style="font-size:11px;color:#475569;margin-bottom:6px;">🏛️ Dipamerkan di Galeri • Royalti Bersih: <strong style="color:#16a34a;">+${Utils.formatMoney(fin.netRoyalty, s.countryId, true)}/thn</strong> • Kos Selenggara: <strong>-${Utils.formatMoney(estMaint, s.countryId, true)}/thn</strong></div>`
-              : `<div style="font-size:11px;color:#64748b;margin-bottom:6px;">📦 Disimpan dalam peti • Kos Selenggara: <strong>-${Utils.formatMoney(estMaint, s.countryId, true)}/thn</strong></div>`}
+            <div style="font-size:11px;color:#475569;margin-bottom:6px;">
+              Keadaan: <strong>${colCond}%</strong> • ${col.isDisplayed
+                ? `🏛️ Dipamerkan di Galeri • Royalti Bersih: <strong style="color:#16a34a;">+${Utils.formatMoney(fin.netRoyalty, s.countryId, true)}/thn</strong>`
+                : `📦 Disimpan dalam peti`}
+            </div>
             <div class="mig-actions" style="grid-template-columns:repeat(2,1fr);gap:6px;">
-              <button type="button" class="btn-sm primary col-heir-btn" data-uid="${col.uid}">${col.isHeirloom ? '✓ Pusaka' : '👑 Jadikan Pusaka'}</button>
+              <button type="button" class="btn-sm ${colCond < 100 ? 'primary' : 'secondary'} btn-col-maintain-personal" data-uid="${col.uid}" ${colCond >= 100 ? 'disabled' : ''}>${colCond < 100 ? `🛠️ Selenggara (${Utils.formatMoney(estMaint, s.countryId, true)})` : '✓ Keadaan Sempurna'}</button>
               <button type="button" class="btn-sm secondary col-disp-btn" data-uid="${col.uid}">${col.isDisplayed ? '📦 Henti Pamer' : '🏛️ Pamerkan'}</button>
               ${hasTrustActive ? `<button type="button" class="btn-sm secondary col-trust-btn" data-uid="${col.uid}">🏛️ Pindah ke Yayasan</button>` : ''}
               <button type="button" class="btn-sm secondary col-sell-btn" data-uid="${col.uid}" style="color:#dc2626;${hasTrustActive ? '' : 'grid-column:span 2;'}">🔨 Lelong</button>
@@ -1002,8 +1006,8 @@ window.AssetModals = {
       document.querySelectorAll('.inv-sell-btn').forEach(b => b.addEventListener('click', () => {
         this.showSaleBreakdownModal('investment', b.dataset.inst, Number(b.dataset.frac));
       }));
-      document.querySelectorAll('.col-heir-btn').forEach(b => b.addEventListener('click', () => {
-        const r = AssetsEngine.toggleHeirloom(b.dataset.uid);
+      document.querySelectorAll('.btn-col-maintain-personal').forEach(b => b.addEventListener('click', () => {
+        const r = AssetsEngine.maintainCollectionItem(s, b.dataset.uid, 'personal');
         App.toast(r.msg, r.ok ? 'success' : 'error'); App.renderAll(); this.showHub('portfolio');
       }));
       document.querySelectorAll('.col-disp-btn').forEach(b => b.addEventListener('click', () => {
