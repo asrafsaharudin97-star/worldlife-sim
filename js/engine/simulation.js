@@ -2896,6 +2896,10 @@ window.Sim = {
     s.money = Utils.convertMoney(s.money, fromC.id, toC.id);
     s.investments = Utils.convertMoney(s.investments || 0, fromC.id, toC.id);
     s.retirementFund = Utils.convertMoney(s.retirementFund, fromC.id, toC.id);
+    if (s.education && s.education.educationLoan > 0) {
+      s.education.educationLoan = Math.max(0, Math.round(Utils.convertMoney(s.education.educationLoan, fromC.id, toC.id)));
+      s.studentLoan = s.education.educationLoan;
+    }
     if (window.LegalInheritanceEngine && LegalInheritanceEngine.convertTrustCurrency) {
       LegalInheritanceEngine.convertTrustCurrency(s, fromC.id, toC.id);
       if (window.GameState && GameState.convertCashFlowCurrency) GameState.convertCashFlowCurrency(s, fromC.id, toC.id);

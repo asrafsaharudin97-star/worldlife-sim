@@ -816,7 +816,7 @@ window.RelationshipDramaData = {
         },
         {
           label: `💝 Sumbangan Kebajikan Atas Nama Mendiang (${Utils.formatMoney(charityCost, s.countryId)})`,
-          hint: 'Sumber & Pahala • Sumbangan kebajikan atas nama si mati (+Karma ++, -Stres)',
+          hint: 'Sumbangan kebajikan atas nama mendiang',
           customAction: (state) => {
             if (state.money >= charityCost) state.money -= charityCost;
             if (state.alignment) {

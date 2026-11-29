@@ -753,7 +753,7 @@ window.COUNTRIES = {
     flightBaseUsd: 620,
     closeCultures: ['MY', 'GB'],
     cities: ['Dubai', 'Abu Dhabi', 'Sharjah', 'Ras Al Khaimah', 'Al Ain'],
-    slang: ['yalla', 'habibi', 'insya-Allah', 'khalas', 'masya-Allah', 'wallah'],
+    slang: ['yalla', 'habibi', 'khalas', 'tamam', 'shukran', 'marhaba'],
     heritages: [
       { id: 'ae_emirati', label: 'Emirati' },
       { id: 'ae_expat', label: 'Ekspatriat Antarabangsa' }

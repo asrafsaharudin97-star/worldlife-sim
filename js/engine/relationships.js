@@ -467,7 +467,7 @@ window.Relationships = {
       GameState.adjustStats({ happiness: gotScholarship ? 14 : 6 });
 
       const msg = gotScholarship
-        ? `📜🎉 Tahniah! Berkat Kepintaran tinggi (${smarts}%), ${child.name} berjaya meraih Biasiswa Penuh untuk melanjutkan pengajian ${pref.major.label} di ${pref.tier.label} tanpa membebankan kewangan anda!`
+        ? `📜🎉 Tahniah! Hasil Kepintaran tinggi (${smarts}%), ${child.name} berjaya meraih Biasiswa Penuh untuk melanjutkan pengajian ${pref.major.label} di ${pref.tier.label} tanpa membebankan kewangan anda!`
         : `📜 ${child.name} mengambil Pinjaman Pelajaran (${Utils.formatMoney(pref.totalFeeLocal, s.countryId)}) untuk membiayai pengajian ${pref.major.label} di ${pref.tier.label} (Tiada kos kepada anda).`;
       GameState.addJournalEntry(msg, 'milestone');
       GameState.save();

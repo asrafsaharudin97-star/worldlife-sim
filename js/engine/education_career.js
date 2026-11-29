@@ -729,18 +729,54 @@ window.EduCareerEngine = {
     return { ok: true, msg: `Kepintaran +${gain}%!` };
   },
 
+  payStudentLoan(fraction = 1) {
+    const s = GameState.current;
+    if (!s) return { ok: false, msg: 'Keadaan watak tidak sah.' };
+    this.ensureFields(s);
+    const ed = s.education;
+    const bal = Math.max(0, Math.round(ed.educationLoan || s.studentLoan || 0));
+    if (bal <= 0) return { ok: false, msg: 'Tiada baki pinjaman pelajaran.' };
+    const amt = fraction >= 0.99 ? bal : Math.min(bal, Math.max(1, Math.round(bal * fraction)));
+    if ((s.money || 0) < amt) {
+      return { ok: false, msg: `Baki tunai tidak mencukupi (${Utils.formatMoney(amt, s.countryId)}).` };
+    }
+    s.money -= amt;
+    ed.educationLoan = Math.max(0, bal - amt);
+    s.studentLoan = ed.educationLoan;
+    if (window.GameState && GameState.logCashFlow) {
+      GameState.logCashFlow(s, -amt, 'Bayaran Balik Pinjaman Pelajaran', 'gaya_hidup');
+    }
+    GameState.addJournalEntry(
+      ed.educationLoan === 0
+        ? `🎉 Pinjaman Pelajaran anda (${Utils.formatMoney(amt, s.countryId)}) telah dilangsaikan sepenuhnya!`
+        : `💳 Bayaran balik Pinjaman Pelajaran sebanyak ${Utils.formatMoney(amt, s.countryId)} (Baki: ${Utils.formatMoney(ed.educationLoan, s.countryId)}).`,
+      ed.educationLoan === 0 ? 'milestone' : 'culture'
+    );
+    GameState.save();
+    return { ok: true, msg: ed.educationLoan === 0 ? 'Pinjaman Pelajaran dilangsaikan sepenuhnya!' : `Bayaran ${Utils.formatMoney(amt, s.countryId)} berjaya direkodkan.` };
+  },
+
   // Dipanggil setiap tahun dari Sim._processEducation
   tickYearlyEducation(s, c) {
     this.ensureFields(s);
     const ed = s.education;
+    ed.educationLoan = Math.max(0, Math.round(ed.educationLoan || s.studentLoan || 0));
+    s.studentLoan = ed.educationLoan;
 
-    // 1) Bayaran balik Pinjaman Pendidikan automatik apabila bekerja
-    if (ed.educationLoan > 0 && s.job && s.job.salary > 0) {
-      const installment = Math.min(ed.educationLoan, Math.max(Utils.usdToLocal(800, s.countryId), Math.round(s.job.salary * 0.08)));
-      s.money -= installment;
-      ed.educationLoan = Math.max(0, ed.educationLoan - installment);
-      if (ed.educationLoan === 0) {
-        GameState.addJournalEntry('🎉 Pinjaman Pendidikan anda telah DILUNASKAN sepenuhnya!', 'milestone');
+    // 1) Ansuran tahunan Pinjaman Pelajaran (~11% baki) apabila tidak lagi belajar & bukan banduan
+    if (ed.educationLoan > 0 && !ed.activeStudy && !(s.prison && s.prison.inPrison)) {
+      const due = Math.min(ed.educationLoan, Math.max(1, Math.round(ed.educationLoan * 0.11)));
+      const paid = Math.min(due, Math.max(0, Math.round(s.money || 0)));
+      if (paid > 0) {
+        s.money -= paid;
+        ed.educationLoan = Math.max(0, ed.educationLoan - paid);
+        s.studentLoan = ed.educationLoan;
+        if (window.GameState && GameState.logCashFlow) {
+          GameState.logCashFlow(s, -paid, 'Ansuran Pinjaman Pelajaran', 'gaya_hidup');
+        }
+        if (ed.educationLoan === 0) {
+          GameState.addJournalEntry('🎉 Pinjaman Pelajaran anda telah DILUNASKAN sepenuhnya!', 'milestone');
+        }
       }
     }
 
@@ -758,8 +794,10 @@ window.EduCareerEngine = {
         if (st.annualTuition > 0 && window.GameState && GameState.logCashFlow) {
           GameState.logCashFlow(s, -st.annualTuition, `Yuran Pengajian (${st.level === 'high_school' ? 'SPM Ulangan' : (st.fieldName || st.level)})`, 'gaya_hidup');
         }
-      } else if (st.funding === 'loan') {
-        ed.educationLoan = (ed.educationLoan || 0) + st.annualTuition;
+      } else if (st.funding === 'loan' || st.funding === 'scholarship_partial_loan') {
+        const loanAdd = st.funding === 'scholarship_partial_loan' ? Math.round(st.annualTuition * 0.5) : st.annualTuition;
+        ed.educationLoan = Math.max(0, Math.round((ed.educationLoan || 0) + loanAdd));
+        s.studentLoan = ed.educationLoan;
       }
     }
 

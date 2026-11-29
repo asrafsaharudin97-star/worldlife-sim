@@ -42,8 +42,8 @@ window.KarmaEndings = {
       id: 'prisoner_turned_saint',
       title: 'Banduan Berubah Jadi Insan Mulia',
       icon: '🕊️',
-      desc: 'Pernah jatuh ke penjara tetapi bangkit menebus dosa dan berakhir dengan karma mulia.',
-      publicMemory: 'Kisah taubat dan kebangkitannya dijadikan inspirasi kepada ribuan jiwa yang hampir putus asa.'
+      desc: 'Pernah jatuh ke penjara tetapi bangkit menebus kesilapan dan berakhir dengan karma mulia.',
+      publicMemory: 'Kisah perubahan dan kebangkitannya dijadikan inspirasi kepada ribuan jiwa yang hampir putus asa.'
     },
     {
       id: 'shadow_billionaire',
@@ -89,7 +89,7 @@ window.KarmaEndings = {
     },
     {
       id: 'humble_soul',
-      title: 'Jiwa Sederhana Penuh Berkat',
+      title: 'Jiwa Sederhana Penuh Makna',
       icon: '✨',
       desc: 'Menjalani kehidupan yang jujur, penuh kasih sayang dan memberi makna kepada insan tersayang.',
       publicMemory: 'Walaupun tidak menghiasi dada akhbar, kehilangannya amat dirasai oleh keluarga dan sahabat.'
@@ -783,7 +783,7 @@ window.KarmaEndings = {
     const aliveFam = s.relationships.filter(r => r.alive && ['family', 'spouse'].includes(r.category));
     if (aliveFam.length === 0) return 'Anda mengakhiri perjalanan dalam kesunyian, ditemani kenangan silam.';
     const avg = Math.round(aliveFam.reduce((acc, r) => acc + (r.closeness || 50), 0) / aliveFam.length);
-    if (avg >= 78) return 'Keluarga dan insan tersayang mengenang anda dengan air mata kasih sayang serta doa yang tidak putus.';
+    if (avg >= 78) return 'Keluarga dan insan tersayang mengenang anda dengan air mata kasih sayang serta kenangan yang tidak putus.';
     if (avg >= 50) return 'Keluarga anda menghormati perjuangan hidup anda walaupun ada beberapa kenangan yang teruji.';
     return 'Hubungan keluarga anda agak renggang di penghujung usia — namun kisah anda tetap terpahat dalam ingatan mereka.';
   },

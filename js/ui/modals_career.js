@@ -483,6 +483,27 @@ window.CareerModals = {
         ${ed.hasDeansAward ? ` <span class="cat-badge rare">🏅 Anugerah Dekan (${ed.deansAwardCount || 1}x)</span>` : ''}<br/>
         Kepintaran: <strong>${s.stats.smarts}%</strong>${finalCgpaVal !== null ? ` • PNGK Akhir: <strong>${finalCgpaVal.toFixed(2)}</strong>` : ''} • Sijil Dimiliki: <strong>${ed.certificates.length}</strong>${ed.educationLoan > 0 ? ` • Hutang Pengajian: <strong>${Utils.formatMoney(ed.educationLoan, s.countryId)}</strong>` : ''}
       </div>
+      ${(() => {
+        const loanBal = Math.max(0, Math.round(ed.educationLoan || s.studentLoan || 0));
+        if (loanBal <= 0) return '';
+        const isStudying = Boolean(ed.activeStudy);
+        const pay25 = Math.min(loanBal, Math.max(1, Math.round(loanBal * 0.25)));
+        return `
+          <div class="migration-card" style="margin-bottom:10px;border-color:#fca5a5;">
+            <div class="mig-head">
+              <div class="mig-title">💳 Pinjaman Pelajaran</div>
+              <strong style="color:#dc2626;">${Utils.formatMoney(loanBal, s.countryId)}</strong>
+            </div>
+            <div style="font-size:11.5px;color:#475569;margin-bottom:8px;">
+              Status: <strong>${isStudying ? 'Tangguh Bayar — Sedang Belajar' : 'Aktif Bayar (Ansuran Tahunan)'}</strong>
+            </div>
+            <div class="mig-actions" style="grid-template-columns:1fr 1fr;gap:6px;">
+              <button type="button" class="btn-sm secondary" id="btn-pay-student-loan-25" ${(s.money || 0) < pay25 ? 'disabled' : ''}>Bayar 25% (${Utils.formatMoney(pay25, s.countryId)})</button>
+              <button type="button" class="btn-sm primary" id="btn-pay-student-loan-full" ${(s.money || 0) < loanBal ? 'disabled' : ''}>Langsaikan Penuh</button>
+            </div>
+          </div>
+        `;
+      })()}
     `;
 
     // 3) Jika sedang dalam pengajian aktif
@@ -956,6 +977,20 @@ window.CareerModals = {
         });
       });
 
+      const btnLoan25 = document.getElementById('btn-pay-student-loan-25');
+      if (btnLoan25) btnLoan25.addEventListener('click', () => {
+        const r = EduCareerEngine.payStudentLoan(0.25);
+        App.toast(r.msg, r.ok ? 'success' : 'error');
+        App.renderAll();
+        this.showHub('education');
+      });
+      const btnLoanFull = document.getElementById('btn-pay-student-loan-full');
+      if (btnLoanFull) btnLoanFull.addEventListener('click', () => {
+        const r = EduCareerEngine.payStudentLoan(1);
+        App.toast(r.msg, r.ok ? 'success' : 'error');
+        App.renderAll();
+        this.showHub('education');
+      });
       document.querySelectorAll('.edu-enroll-btn').forEach(btn => {
         btn.addEventListener('click', () => {
           const level = btn.dataset.level;

@@ -597,9 +597,9 @@ window.GAME_EVENTS = {
         text: 'Anda dijemput ke jamuan besar Thanksgiving dengan ayam belanda panggang, kentang putar dan pai labu!',
         choices: [
           {
-            label: 'Masak hidangan istimewa & kongsi rasa syukur',
+            label: 'Masak hidangan istimewa & kongsi rasa gembira',
             hint: 'Gembira ++, Penyesuaian ++',
-            outcome: 'Semua menambah hidangan masakan anda! Malam penuh kehangatan dan kesyukuran.',
+            outcome: 'Semua menambah hidangan masakan anda! Malam penuh kehangatan dan kemesraan.',
             effects: { happiness: 15, adaptation: 12 },
             moneyUsd: -25
           },

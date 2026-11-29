@@ -201,7 +201,7 @@ window.HealthMedicalEngine = {
         'health'
       );
       GameState.save();
-      return { ok: true, cured: true, msg: `Syukur! Rawatan di ${facilityName} berjaya menyembuhkan ${ill.name} anda.` };
+      return { ok: true, cured: true, msg: `Lega! Rawatan di ${facilityName} berjaya menyembuhkan ${ill.name} anda.` };
     }
 
     // Tidak sembuh sepenuhnya — masih perlukan rawatan susulan
