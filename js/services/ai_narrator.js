@@ -351,14 +351,30 @@ window.AINarrator = {
   ],
 
   _recentIvQuestions: [],
+  IV_STORAGE_KEY: 'worldlife_recent_iv_questions',
 
   _getRecentIvQuestions() {
+    let stored = [];
+    try {
+      const raw = localStorage.getItem(this.IV_STORAGE_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      if (Array.isArray(parsed)) stored = parsed.map(x => String(x || '').trim()).filter(Boolean);
+    } catch (_) {}
     const s = (window.GameState && GameState.current) ? GameState.current : null;
-    if (s) {
-      if (!Array.isArray(s.recentScholarshipIvQuestions)) s.recentScholarshipIvQuestions = [];
-      return s.recentScholarshipIvQuestions;
+    const fromState = (s && Array.isArray(s.recentScholarshipIvQuestions))
+      ? s.recentScholarshipIvQuestions.map(x => String(x || '').trim()).filter(Boolean)
+      : [];
+    const seen = new Set();
+    const merged = [];
+    for (const q of [...fromState, ...stored, ...this._recentIvQuestions]) {
+      if (!q || seen.has(q)) continue;
+      seen.add(q);
+      merged.push(q);
+      if (merged.length >= 30) break;
     }
-    return this._recentIvQuestions;
+    this._recentIvQuestions = merged;
+    if (s) s.recentScholarshipIvQuestions = merged.slice(0, 30);
+    return merged;
   },
 
   _recordRecentIvQuestions(questions = []) {
@@ -366,9 +382,12 @@ window.AINarrator = {
     if (!texts.length) return;
     const s = (window.GameState && GameState.current) ? GameState.current : null;
     const prev = this._getRecentIvQuestions();
-    const merged = [...texts, ...prev.filter(t => !texts.includes(t))].slice(0, 15);
+    const merged = [...texts, ...prev.filter(t => !texts.includes(t))].slice(0, 30);
     this._recentIvQuestions = merged;
     if (s) s.recentScholarshipIvQuestions = merged;
+    try {
+      localStorage.setItem(this.IV_STORAGE_KEY, JSON.stringify(merged));
+    } catch (_) {}
   },
 
   _parseWorkerJson(rawText) {
@@ -462,9 +481,11 @@ window.AINarrator = {
   },
 
   async fetchScholarshipIvQuestions({ course, level, country, age, smarts, achievements, avoidQuestions }) {
-    const recentAvoid = Array.isArray(avoidQuestions) && avoidQuestions.length
-      ? avoidQuestions.slice(0, 12)
-      : this._getRecentIvQuestions().slice(0, 12);
+    const combinedAvoid = [
+      ...(Array.isArray(avoidQuestions) ? avoidQuestions : []),
+      ...this._getRecentIvQuestions()
+    ];
+    const recentAvoid = [...new Set(combinedAvoid.map(q => String(q || '').trim()).filter(Boolean))].slice(0, 25);
     const fallback = this._pickFallbackScholarshipQuestions(course, recentAvoid);
     const angle = this.SCHOLARSHIP_IV_ANGLES[Math.floor(Math.random() * this.SCHOLARSHIP_IV_ANGLES.length)];
     const nonce = `${Date.now()}_${Math.floor(Math.random() * 1e6)}`;
