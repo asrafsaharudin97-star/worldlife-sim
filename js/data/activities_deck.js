@@ -283,11 +283,11 @@ window.ActivitiesDeck = {
       ? ActivitiesData.formatFlavorText(out.text, s.countryId)
       : out.text;
 
-    this._applyEffects(s, out);
+    const extraLog = this._applyEffects(s, out, act.title) || '';
 
     const tierTag = tierKey === 'great' ? '🌟 HASIL HEBAT' : tierKey === 'twist' ? '💥 PLOT TWIST' : '✨';
     const jType = tierKey === 'great' ? 'milestone' : tierKey === 'twist' ? 'warning' : 'culture';
-    GameState.addJournalEntry(`${act.icon} ${act.title} (${tierTag}): ${flavorText}`, jType);
+    GameState.addJournalEntry(`${act.icon} ${act.title} (${tierTag}): ${flavorText}${extraLog}`, jType);
 
     if (act.isRare && tierKey === 'great' && window.KarmaEndings) {
       KarmaEndings.addHighlight(act.icon, `Menang besar dalam peluang terhad: ${act.title.replace('✨ ', '')}`);
@@ -297,24 +297,34 @@ window.ActivitiesDeck = {
     return {
       ok: tierKey !== 'twist',
       tier: tierKey === 'great' ? 'win' : tierKey === 'twist' ? 'fail' : 'normal',
-      msg: `${tierTag}: ${flavorText}`
+      msg: `${tierTag}: ${flavorText}${extraLog}`
     };
   },
 
-  _applyEffects(s, eff) {
+  _applyEffects(s, eff, actTitle = '') {
     if (!eff) return '';
-    if (eff.stats) {
+    let appliedAny = false;
+    if (eff.stats && Object.keys(eff.stats).length > 0) {
       const statsAdj = { ...eff.stats };
       if (typeof statsAdj.smarts === 'number' && statsAdj.smarts > 0) {
         statsAdj.smarts = Utils.clamp(Math.round(statsAdj.smarts / 3), 1, 3);
       }
       GameState.adjustStats(statsAdj);
+      appliedAny = true;
     }
     if (eff.moneyUsd) {
-      s.money += Utils.usdToLocal(eff.moneyUsd, s.countryId);
+      const localDelta = Math.round(Utils.usdToLocal(eff.moneyUsd, s.countryId) || 0);
+      if (localDelta !== 0) {
+        s.money = Math.round((s.money || 0) + localDelta);
+        if (window.GameState && GameState.logCashFlow) {
+          GameState.logCashFlow(s, localDelta, actTitle ? `Hasil Aktiviti: ${actTitle}` : 'Hasil Aktiviti', 'gaya_hidup');
+        }
+        appliedAny = true;
+      }
     }
     if (eff.followers && s.socialMedia) {
-      s.socialMedia.followers = (s.socialMedia.followers || 0) + eff.followers;
+      s.socialMedia.followers = Math.max(0, Math.round((s.socialMedia.followers || 0) + eff.followers));
+      appliedAny = true;
     }
     if (window.KarmaEndings && (eff.karma || eff.fame || eff.notoriety || eff.stress)) {
       KarmaEndings.adjustAlignment({
@@ -323,9 +333,14 @@ window.ActivitiesDeck = {
         notoriety: eff.notoriety || 0,
         stress: eff.stress || 0
       });
+      appliedAny = true;
     }
     if (eff.rep && window.Dynasty) {
       Dynasty.adjustReputation(eff.rep);
+      appliedAny = true;
+    }
+    if (!appliedAny) {
+      GameState.adjustStats({ happiness: 2 });
     }
 
     let extraLog = '';
