@@ -67,6 +67,78 @@ window.Sim = {
     if (window.GameState && GameState.resetAnnualCashFlow) GameState.resetAnnualCashFlow(s);
     s.collectibleAcquisitionsThisYear = 0;
     if (window.SecurityThreats && SecurityThreats.tickYearlySecurity) SecurityThreats.tickYearlySecurity(s);
+
+    // Penyelenggaraan tahunan Koleksi & Pameran (3% dipamerkan, 1% disimpan)
+    if (s.assets && Array.isArray(s.assets.collectibles) && s.assets.collectibles.length > 0) {
+      const minFee = Math.max(1, Utils.usdToLocal(100, s.countryId || 'MY'));
+      let totalMaint = 0;
+      for (const col of s.assets.collectibles) {
+        if (!col) continue;
+        const val = Math.max(0, Number(col.value) || Number(col.purchasePrice) || 0);
+        const rate = col.isDisplayed ? 0.03 : 0.01;
+        totalMaint += Math.max(minFee, Math.round(val * rate));
+      }
+      if (totalMaint > 0) {
+        if ((s.money || 0) >= totalMaint) {
+          s.money = Math.round((s.money || 0) - totalMaint);
+          if (window.GameState && GameState.logCashFlow) {
+            GameState.logCashFlow(s, -totalMaint, 'Penyelenggaraan Koleksi & Pameran', 'gaya_hidup');
+          }
+        } else {
+          let hadDisplayed = false;
+          for (const col of s.assets.collectibles) {
+            if (!col) continue;
+            if (col.isDisplayed) { col.isDisplayed = false; hadDisplayed = true; }
+            if (Number.isFinite(Number(col.value)) && col.value > 0) {
+              col.value = Math.max(1, Math.round(col.value * 0.96));
+            }
+          }
+          GameState.addJournalEntry(
+            hadDisplayed
+              ? `⚠️ Pameran koleksi ditutup sementara kerana baki tunai tidak mencukupi untuk kos penyelenggaraan (${Utils.formatMoney(totalMaint, s.countryId)}). Nilai koleksi turut menyusut akibat terabai.`
+              : `⚠️ Gagal membayar kos penyelenggaraan koleksi (${Utils.formatMoney(totalMaint, s.countryId)}); nilai koleksi menyusut akibat terabai.`,
+            'warning'
+          );
+        }
+      }
+    }
+
+    // Semakan risiko Audit Forensik / Serbuan Mengejut bagi Dokumen Disorokkan
+    const hidCount = Math.max(0, Math.floor(Number(s.hiddenDocumentsCount) || 0));
+    if (hidCount > 0 && !(s.prison && s.prison.inPrison)) {
+      const heatNow = (s.alignment && Number(s.alignment.notoriety)) || 0;
+      const raidProb = Math.min(0.65, 0.14 + hidCount * 0.08 + heatNow * 0.0025);
+      if (Utils.chance(raidProb)) {
+        const fineBase = Math.max(Utils.usdToLocal(8000, s.countryId || 'MY'), Math.round(Math.max(0, s.money || 0) * 0.22));
+        const finePaid = Math.min(Math.max(0, Math.round(s.money || 0)), fineBase);
+        s.money = Math.max(0, Math.round((s.money || 0) - finePaid));
+        if (finePaid > 0 && window.GameState && GameState.logCashFlow) {
+          GameState.logCashFlow(s, -finePaid, 'Denda Audit Forensik (Dokumen Disorokkan)', 'guaman');
+        }
+        s.criminalRecord = (Number(s.criminalRecord) || 0) + 1;
+        if (!Array.isArray(s.criminalOffenses)) s.criminalOffenses = [];
+        s.criminalOffenses.push({ year: s.year || 2026, offense: 'Penyembunyian & Pemalsuan Dokumen' });
+        if (window.KarmaEndings && KarmaEndings.adjustAlignment) {
+          KarmaEndings.adjustAlignment({ notoriety: 35, karma: -18, stress: 22 });
+        }
+        s.hiddenDocumentsCount = 0;
+        s.hasHiddenDocuments = false;
+        const jailed = Utils.chance(0.75);
+        if (jailed && window.PrisonFugitive && PrisonFugitive.enterPrisonState) {
+          const yrs = Utils.randInt(1, 4);
+          PrisonFugitive.enterPrisonState(s, 'Penyembunyian & Pemalsuan Dokumen', yrs, 'medium');
+          GameState.addJournalEntry(
+            `🚨 SERBUAN AUDIT FORENSIK! Dokumen yang anda sorokkan berjaya dirampas pihak berkuasa. Denda ${Utils.formatMoney(finePaid, s.countryId)} dikenakan dan anda dijatuhi hukuman penjara ${yrs} tahun!`,
+            'warning'
+          );
+        } else {
+          GameState.addJournalEntry(
+            `🚨 SERBUAN AUDIT FORENSIK! Dokumen yang anda sorokkan ditemui pihak berkuasa. Anda didenda ${Utils.formatMoney(finePaid, s.countryId)} dan rekod jenayah kewangan dicatatkan.`,
+            'warning'
+          );
+        }
+      }
+    }
     s._pendingImmigrationEnforcement = null;
     if (s.countryBans && typeof s.countryBans === 'object') {
       const curGen = Number(s.generation || 1);

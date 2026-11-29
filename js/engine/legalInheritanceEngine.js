@@ -1295,17 +1295,25 @@ window.LegalInheritanceEngine = {
     if (window.GameState && GameState.recordSecret) GameState.recordSecret('shadow_proxy', s);
 
     if (window.Utils && Utils.chance && Utils.chance(interceptProb)) {
-      const seizePct = 0.30 + Math.random() * 0.20;
-      const seized = Math.max(1, Math.round(amt * seizePct));
-      const returned = Math.max(0, amt - seized);
+      const seized = Math.max(0, Math.round(Number(amt) || 0));
+      const heatGain = usdVal >= 1000000 ? 35 : usdVal >= 100000 ? 30 : 25;
       ft.underAudit = true;
       ft.auditHeat = Math.min(5, Number(((ft.auditHeat || 0) + 2.5).toFixed(2)));
       ft.offshoreAuditRisk = Math.min(0.90, Number(((ft.offshoreAuditRisk || 0) + 0.45).toFixed(2)));
+      s.criminalRecord = (Number(s.criminalRecord) || 0) + 1;
+      if (!Array.isArray(s.criminalOffenses)) s.criminalOffenses = [];
+      s.criminalOffenses.push({ year: s.year || 2026, offense: 'Pengubahan Wang Haram (Proksi Bayangan)' });
+      if (window.KarmaEndings && KarmaEndings.adjustAlignment) {
+        KarmaEndings.adjustAlignment({ notoriety: heatGain, karma: -15, stress: 18 });
+      } else if (s.alignment) {
+        s.alignment.notoriety = Math.min(100, Math.max(0, (Number(s.alignment.notoriety) || 0) + heatGain));
+        s.alignment.karma = Math.min(100, Math.max(-100, (Number(s.alignment.karma) || 0) - 15));
+      }
       GameState.addJournalEntry(
-        `🚨 Pemindahan melalui proksi bayangan dipintas pihak berkuasa kewangan! Sebanyak ${Utils.formatMoney(seized, s.countryId)} disita sebagai denda, baki ${Utils.formatMoney(returned, s.countryId)} dipulangkan, dan akaun anda kini dalam pemantauan ketat.`,
+        `🚨 Pemindahan melalui Proksi Bayangan dipintas pihak berkuasa kewangan & polis! Keseluruhan ${Utils.formatMoney(seized, s.countryId)} disita tanpa baki dipulangkan, rekod jenayah kewangan dicatatkan, dan pihak berkuasa kini memantau rapat akaun anda.`,
         'warning'
       );
-      return { intercepted: true, seized, returned };
+      return { intercepted: true, seized, returned: 0 };
     }
 
     ft.offshoreAuditRisk = Math.min(0.75, Number(((ft.offshoreAuditRisk || 0) + 0.10).toFixed(2)));
@@ -1338,11 +1346,14 @@ window.LegalInheritanceEngine = {
       if (channel === 'shadow') {
         const riskRes = this._applyShadowProxyRisk(s, amt);
         if (riskRes && riskRes.intercepted) {
-          s.money = Math.max(0, Math.round((s.money || 0) - riskRes.seized));
-          if (window.GameState && GameState.logCashFlow) GameState.logCashFlow(s, -riskRes.seized, 'Sitaan Pihak Berkuasa (Proksi Bayangan)', 'guaman');
+          const seizedAmt = Math.min(Math.max(0, Math.round(s.money || 0)), riskRes.seized);
+          s.money = Math.max(0, Math.round((s.money || 0) - seizedAmt));
+          if (seizedAmt > 0 && window.GameState && GameState.logCashFlow) {
+            GameState.logCashFlow(s, -seizedAmt, 'Wang Disita (Proksi Bayangan)', 'guaman');
+          }
           s.familyTrust.proxyUsedUsdThisYear[channel] = Math.round((s.familyTrust.proxyUsedUsdThisYear[channel] || 0) + amountUsd);
           GameState.save();
-          return { ok: false, intercepted: true, msg: `🚨 Dipintas pihak berkuasa! ${Utils.formatMoney(riskRes.seized, s.countryId)} disita, baki ${Utils.formatMoney(riskRes.returned, s.countryId)} kekal di akaun anda.` };
+          return { ok: false, intercepted: true, msg: `🚨 Dipintas pihak berkuasa! Keseluruhan ${Utils.formatMoney(seizedAmt, s.countryId)} telah disita daripada akaun anda.` };
         }
       }
       s.money -= amt;
@@ -1393,11 +1404,12 @@ window.LegalInheritanceEngine = {
       if (channel === 'shadow') {
         const riskRes = this._applyShadowProxyRisk(s, amt);
         if (riskRes && riskRes.intercepted) {
-          s.familyTrust.balance = Math.max(0, Math.round((s.familyTrust.balance || 0) - riskRes.seized));
-          this.logTrustCashFlow(s, -riskRes.seized, 'Sitaan Pihak Berkuasa (Proksi Bayangan)', 'denda');
+          const seizedAmt = Math.min(Math.max(0, Math.round(s.familyTrust.balance || 0)), riskRes.seized);
+          s.familyTrust.balance = Math.max(0, Math.round((s.familyTrust.balance || 0) - seizedAmt));
+          if (seizedAmt > 0) this.logTrustCashFlow(s, -seizedAmt, 'Wang Disita (Proksi Bayangan)', 'denda');
           s.familyTrust.proxyUsedUsdThisYear[channel] = Math.round((s.familyTrust.proxyUsedUsdThisYear[channel] || 0) + amountUsd);
           GameState.save();
-          return { ok: false, intercepted: true, msg: `🚨 Pengeluaran dipintas pihak berkuasa! ${Utils.formatMoney(riskRes.seized, s.countryId)} disita daripada Yayasan.` };
+          return { ok: false, intercepted: true, msg: `🚨 Pengeluaran dipintas pihak berkuasa! Keseluruhan ${Utils.formatMoney(seizedAmt, s.countryId)} telah disita daripada Tabung Yayasan.` };
         }
       }
       s.familyTrust.balance -= amt;
@@ -2056,10 +2068,12 @@ window.LegalInheritanceEngine = {
             action: () => {
               ft.underAudit = false;
               if (Utils.chance(hideSuccessChance)) {
-                ft.auditHeat = Math.min(5, Number(((ft.auditHeat || 0) + 1).toFixed(2)));
+                s.hiddenDocumentsCount = (Number(s.hiddenDocumentsCount) || 0) + 1;
+                s.hasHiddenDocuments = true;
+                ft.auditHeat = Math.max(0, Number(((ft.auditHeat || 0) - 0.5).toFixed(2)));
                 if (window.GameState && GameState.recordSecret) GameState.recordSecret('audit_coverup', s);
-                if (window.KarmaEndings) KarmaEndings.adjustAlignment({ notoriety: 10, stress: 12 });
-                return 'Anda berjaya menyembunyikan rekod kewangan dan melepasi audit tanpa dikenakan denda!';
+                if (window.KarmaEndings) KarmaEndings.adjustAlignment({ notoriety: 10, stress: 10 });
+                return 'Dokumen kewangan berjaya disembunyikan daripada semakan rasmi buat sementara waktu. Tekanan audit reda seketika, namun risiko serbuan forensik kini menghantui anda.';
               }
               const heavyFine = Math.round(penalty * 1.45);
               if (ft.balance >= heavyFine) {

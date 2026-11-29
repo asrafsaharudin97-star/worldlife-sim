@@ -524,6 +524,8 @@ window.GameState = {
     if (typeof s.scholarshipIvUsedThisYear !== 'boolean') s.scholarshipIvUsedThisYear = false;
     if (typeof s.spmUlanganTakenThisYear !== 'boolean') s.spmUlanganTakenThisYear = false;
     if (typeof s.investigatedThreatThisYear !== 'boolean') s.investigatedThreatThisYear = false;
+    if (typeof s.hiddenDocumentsCount !== 'number' || Number.isNaN(s.hiddenDocumentsCount)) s.hiddenDocumentsCount = 0;
+    if (typeof s.hasHiddenDocuments !== 'boolean') s.hasHiddenDocuments = s.hiddenDocumentsCount > 0;
     if (typeof s.collectibleAcquisitionsThisYear !== 'number' || Number.isNaN(s.collectibleAcquisitionsThisYear)) s.collectibleAcquisitionsThisYear = 0;
     if (typeof s.studentLoan !== 'number' || Number.isNaN(s.studentLoan)) s.studentLoan = Math.max(0, Math.round((s.education && s.education.educationLoan) || 0));
     if (typeof s.hospitalVisitedThisYear !== 'boolean') s.hospitalVisitedThisYear = false;

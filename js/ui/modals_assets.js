@@ -253,6 +253,7 @@ window.AssetModals = {
       html += `<div class="section-heading">💎 Koleksi &amp; Pusaka Keluarga (${s.assets.collectibles.length})</div>`;
       s.assets.collectibles.forEach(col => {
         const fin = AssetsEngine.getCollectibleDisplayFinances(s, col);
+        const estMaint = Math.max(Math.max(1, Utils.usdToLocal(100, s.countryId || 'MY')), Math.round((col.value || col.purchasePrice || 0) * (col.isDisplayed ? 0.03 : 0.01)));
         html += `
           <div class="migration-card ${col.isHeirloom ? 'rare-activity' : ''}">
             <div class="mig-head">
@@ -264,8 +265,8 @@ window.AssetModals = {
               <strong style="color:#16a34a;">${Utils.formatMoney(col.value, s.countryId, true)}</strong>
             </div>
             ${col.isDisplayed
-              ? `<div style="font-size:11px;color:#475569;margin-bottom:6px;">🏛️ Dipamerkan di Galeri • Royalti Bersih: <strong style="color:#16a34a;">+${Utils.formatMoney(fin.netRoyalty, s.countryId, true)}/thn</strong> (Insurans: -${Utils.formatMoney(fin.annualInsurance, s.countryId, true)}/thn)</div>`
-              : `<div style="font-size:11px;color:#64748b;margin-bottom:6px;">📦 Disimpan dalam peti • Tekan Pamerkan untuk jana royalti galeri tahunan</div>`}
+              ? `<div style="font-size:11px;color:#475569;margin-bottom:6px;">🏛️ Dipamerkan di Galeri • Royalti Bersih: <strong style="color:#16a34a;">+${Utils.formatMoney(fin.netRoyalty, s.countryId, true)}/thn</strong> • Kos Selenggara: <strong>-${Utils.formatMoney(estMaint, s.countryId, true)}/thn</strong></div>`
+              : `<div style="font-size:11px;color:#64748b;margin-bottom:6px;">📦 Disimpan dalam peti • Kos Selenggara: <strong>-${Utils.formatMoney(estMaint, s.countryId, true)}/thn</strong></div>`}
             <div class="mig-actions" style="grid-template-columns:repeat(2,1fr);gap:6px;">
               <button type="button" class="btn-sm primary col-heir-btn" data-uid="${col.uid}">${col.isHeirloom ? '✓ Pusaka' : '👑 Jadikan Pusaka'}</button>
               <button type="button" class="btn-sm secondary col-disp-btn" data-uid="${col.uid}">${col.isDisplayed ? '📦 Henti Pamer' : '🏛️ Pamerkan'}</button>
