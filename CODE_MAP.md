@@ -18,8 +18,8 @@
 | `js/engine/utils.js` | Utiliti mata wang, RNG, sanitasi, audio | `Utils` (`formatMoney`, `usdToLocal`, `convertMoney`, `chance`, `escapeHtml`) |
 | `js/engine/state.js` | State watak, slot simpanan, generasi, aliran tunai | `GameState` (`newCharacter`, `continueAsChild`, `ensureUpgradedState`, `logCashFlow`, `recordCashFlow`, `convertCashFlowCurrency`, `save`) |
 | `js/engine/simulation.js` | Enjin `+Umur`, peristiwa, hijrah, imigresen, jenayah | `Sim` (`ageUp`, `_ageUpCore`, `_pickYearlyEvent`, `resolveEventChoice`, `buildBlackmailEvent`, `migrateToCountry`) |
-| `js/engine/legalInheritanceEngine.js` | Wasiat, Tabung Yayasan, Proksi Offshore, Pengurus Dana, Audit | `LegalInheritanceEngine`, `FUND_REPORT_WORKER_URL`, `depositFamilyTrust`, `withdrawFamilyTrust`, `bulkTransferToTrust`, `tickFamilyTrust` |
-| `js/engine/assets_engine.js` | Hartanah, kenderaan, pelaburan, pasaran global, koleksi & lelongan | `AssetsEngine` (`generateYearlyMarket`, `checkCollectibleEligibility`, `buyCollectible`, `resolveCollectibleAuction`) |
+| `js/engine/legalInheritanceEngine.js` | Wasiat, Tabung Yayasan, Proksi Offshore, Pengurus Dana, Audit | `LegalInheritanceEngine`, `FUND_REPORT_WORKER_URL`, `depositFamilyTrust`, `withdrawFamilyTrust`, `maintainTrustCollectible`, `tickFamilyTrust` |
+| `js/engine/assets_engine.js` | Hartanah, pelaburan, pasaran global, koleksi & lelongan | `AssetsEngine` (`generateYearlyMarket`, `checkCollectibleEligibility`, `buyCollectible`, `resolveCollectibleAuction`, `maintainCollectionItem`) |
 | `js/engine/relationships.js` | Keluarga, pasangan, cincin, kahwin/kahwin lompat, perceraian | `Relationships` (`buyRing`, `interactPartner`, `elope`) |
 | `js/engine/security_threats.js` | Pengawal Peribadi (5 thn), Seni Pertahankan Diri (1x/thn), Ugutan, Buang Anak | `SecurityThreats` (`hireBodyguard`, `trainMartialArts`, `disownChild`, `investigateThreat`, `tickYearlySecurity`) |
 | `js/engine/education_career.js` | Sekolah, universiti, biasiswa, kerjaya & kenaikan pangkat | `EduCareerEngine` |

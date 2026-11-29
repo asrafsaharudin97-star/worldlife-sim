@@ -1416,12 +1416,17 @@ window.LegalInheritanceEngine = {
         if (riskRes && riskRes.intercepted) {
           const seizedAmt = Math.min(Math.max(0, Math.round(s.money || 0)), riskRes.seized);
           s.money = Math.max(0, Math.round((s.money || 0) - seizedAmt));
+          const paidFine = Math.min(Math.max(0, Math.round(s.money || 0)), riskRes.extraFine || 0);
+          s.money = Math.max(0, Math.round((s.money || 0) - paidFine));
           if (seizedAmt > 0 && window.GameState && GameState.logCashFlow) {
             GameState.logCashFlow(s, -seizedAmt, 'Wang Disita (Proksi Bayangan)', 'guaman');
           }
+          if (paidFine > 0 && window.GameState && GameState.logCashFlow) {
+            GameState.logCashFlow(s, -paidFine, 'Denda Sitaan (Proksi Bayangan)', 'guaman');
+          }
           s.familyTrust.proxyUsedUsdThisYear[channel] = Math.round((s.familyTrust.proxyUsedUsdThisYear[channel] || 0) + amountUsd);
           GameState.save();
-          return { ok: false, intercepted: true, msg: `🚨 Dipintas pihak berkuasa! Keseluruhan ${Utils.formatMoney(seizedAmt, s.countryId)} telah disita daripada akaun anda.` };
+          return { ok: false, intercepted: true, msg: `🚨 Dipintas pihak berkuasa! Keseluruhan ${Utils.formatMoney(seizedAmt, s.countryId)} disita 100% dan denda tambahan ${Utils.formatMoney(paidFine, s.countryId)} dikenakan.` };
         }
       }
       s.money -= amt;
@@ -1474,10 +1479,13 @@ window.LegalInheritanceEngine = {
         if (riskRes && riskRes.intercepted) {
           const seizedAmt = Math.min(Math.max(0, Math.round(s.familyTrust.balance || 0)), riskRes.seized);
           s.familyTrust.balance = Math.max(0, Math.round((s.familyTrust.balance || 0) - seizedAmt));
+          const paidFine = Math.min(Math.max(0, Math.round(s.familyTrust.balance || 0)), riskRes.extraFine || 0);
+          s.familyTrust.balance = Math.max(0, Math.round((s.familyTrust.balance || 0) - paidFine));
           if (seizedAmt > 0) this.logTrustCashFlow(s, -seizedAmt, 'Wang Disita (Proksi Bayangan)', 'denda');
+          if (paidFine > 0) this.logTrustCashFlow(s, -paidFine, 'Denda Sitaan (Proksi Bayangan)', 'denda');
           s.familyTrust.proxyUsedUsdThisYear[channel] = Math.round((s.familyTrust.proxyUsedUsdThisYear[channel] || 0) + amountUsd);
           GameState.save();
-          return { ok: false, intercepted: true, msg: `🚨 Pengeluaran dipintas pihak berkuasa! Keseluruhan ${Utils.formatMoney(seizedAmt, s.countryId)} telah disita daripada Tabung Yayasan.` };
+          return { ok: false, intercepted: true, msg: `🚨 Pengeluaran dipintas pihak berkuasa! Keseluruhan ${Utils.formatMoney(seizedAmt, s.countryId)} disita 100% dan denda tambahan ${Utils.formatMoney(paidFine, s.countryId)} ditolak daripada Tabung Yayasan.` };
         }
       }
       s.familyTrust.balance -= amt;
