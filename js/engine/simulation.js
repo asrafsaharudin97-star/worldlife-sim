@@ -68,6 +68,28 @@ window.Sim = {
     s.collectibleAcquisitionsThisYear = 0;
     if (window.SecurityThreats && SecurityThreats.tickYearlySecurity) SecurityThreats.tickYearlySecurity(s);
 
+    // Ansuran tahunan Pinjaman Aset Dikekalkan (aset sudah dipindah ke Yayasan tetapi hutang kekal peribadi)
+    if (Array.isArray(s.retainedAssetLoans) && s.retainedAssetLoans.length > 0) {
+      s.retainedAssetLoans = s.retainedAssetLoans.filter(loan => {
+        if (!loan || (Number(loan.balance) || 0) <= 0) return false;
+        const due = Math.min(Math.round(loan.balance), Math.max(1, Math.round(loan.annualPayment || loan.balance)));
+        const paid = Math.min(due, Math.max(0, Math.round(s.money || 0)));
+        if (paid > 0) {
+          s.money = Math.round((s.money || 0) - paid);
+          loan.balance = Math.max(0, Math.round(loan.balance - paid));
+          loan.yearsLeft = Math.max(0, (Number(loan.yearsLeft) || 1) - 1);
+          if (window.GameState && GameState.logCashFlow) {
+            GameState.logCashFlow(s, -paid, `Ansuran Pinjaman Aset (${loan.assetName})`, 'gaya_hidup');
+          }
+        }
+        if (loan.balance <= 0) {
+          GameState.addJournalEntry(`🎉 Pinjaman aset ${loan.assetName} telah dilangsaikan sepenuhnya!`, 'milestone');
+          return false;
+        }
+        return true;
+      });
+    }
+
     // Penyelenggaraan tahunan Koleksi & Pameran (3% dipamerkan, 1% disimpan)
     if (s.assets && Array.isArray(s.assets.collectibles) && s.assets.collectibles.length > 0) {
       const minFee = Math.max(1, Utils.usdToLocal(100, s.countryId || 'MY'));

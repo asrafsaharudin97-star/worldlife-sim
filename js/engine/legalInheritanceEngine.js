@@ -916,6 +916,22 @@ window.LegalInheritanceEngine = {
     }
 
     const [asset] = s.assets[listKey].splice(idx, 1);
+    const mortBal = Math.max(0, Math.round((asset.mortgage && asset.mortgage.balance) || asset.mortgageBalance || asset.loanBalance || 0));
+    if (mortBal > 0) {
+      if (!Array.isArray(s.retainedAssetLoans)) s.retainedAssetLoans = [];
+      const yrsLeft = Math.max(1, Math.round((asset.mortgage && asset.mortgage.yearsLeft) || 10));
+      const annPay = Math.max(1, Math.round((asset.mortgage && asset.mortgage.annualPayment) || (mortBal / yrsLeft)));
+      s.retainedAssetLoans.push({
+        id: `retloan_${Date.now()}_${Utils.randInt(10, 99)}`,
+        assetName: asset.name || 'Aset Yayasan',
+        balance: mortBal,
+        annualPayment: annPay,
+        yearsLeft: yrsLeft
+      });
+      if (asset.mortgage) asset.mortgage = null;
+      asset.mortgageBalance = 0;
+      asset.loanBalance = 0;
+    }
     s.familyTrust.assets.push({
       ...asset,
       condition: typeof asset.condition === 'number' ? asset.condition : 100,
@@ -2227,6 +2243,41 @@ window.LegalInheritanceEngine = {
     return Boolean(r && (r.type === 'parent' || ['Ibu', 'Ayah', 'Bapa', 'Ibu Angkat', 'Ayah Angkat', 'Mother', 'Father'].includes(r.role)));
   },
 
+  setSoleHeirWill(s, soleHeirId = null) {
+    if (!s) return { ok: false, msg: 'Keadaan watak tidak sah.' };
+    this.ensureLegalFields(s);
+    if (!soleHeirId) {
+      s.legal.wasiat = { willType: 'equal', mode: 'equal', soleHeirId: null };
+      GameState.addJournalEntry('📜 Wasiat dikemas kini kepada pembahagian Sama Rata bagi semua waris sah.');
+      GameState.save();
+      return { ok: true, msg: 'Wasiat ditetapkan kepada Bahagi Sama Rata.' };
+    }
+    const eligible = (s.relationships || []).filter(r => r && r.alive && !r.disowned && r.role !== 'Anak (Dibuang)' && (r.id === s.partnerId || this._isChildRel(r)));
+    const chosen = eligible.find(r => r.id === soleHeirId);
+    if (!chosen) return { ok: false, msg: 'Waris pilihan tidak sah atau tidak layak.' };
+    s.legal.wasiat = { willType: 'single', mode: 'single', soleHeirId: chosen.id };
+    const sidelined = eligible.filter(r => r.id !== chosen.id && this._isChildRel(r));
+    if (sidelined.length > 0) {
+      sidelined.forEach(kid => {
+        kid.closeness = Utils.clamp((kid.closeness ?? 60) - 18, 0, 100);
+        kid.trust = Utils.clamp((kid.trust ?? 60) - 15, 0, 100);
+        if (kid.closeness < 35 && window.SecurityThreats && SecurityThreats.registerThreat && Utils.chance(0.25)) {
+          SecurityThreats.registerThreat(s, {
+            targetId: kid.id,
+            targetName: kid.name,
+            relationType: kid.role || 'Anak',
+            motive: 'Tidak berpuas hati kerana diketepikan daripada wasiat pewaris tunggal',
+            complexity: 'medium'
+          });
+        }
+      });
+      if (window.KarmaEndings && KarmaEndings.adjustAlignment) KarmaEndings.adjustAlignment({ stress: 8 });
+    }
+    GameState.addJournalEntry(`📜 Wasiat rasmi dikemas kini: ${chosen.name} ditetapkan sebagai Pewaris Tunggal bagi harta pusaka peribadi.`);
+    GameState.save();
+    return { ok: true, msg: `Wasiat dikemas kini: ${chosen.name} kini Pewaris Tunggal!` };
+  },
+
   // --------------------------------------------------------------------------
   // 7. PENYATA & PEMBAHAGIAN HARTA PUSAKA (UNDANG-UNDANG SIVIL & WASIAT)
   // --------------------------------------------------------------------------
@@ -2247,7 +2298,10 @@ window.LegalInheritanceEngine = {
       : Math.round(s.money || 0);
     const assetSum = window.AssetsEngine ? AssetsEngine.getAssetCashflowSummary(s) : { totalAssetValue: 0, totalDebt: 0 };
     const personalLoans = (window.LoansEngine && LoansEngine.getTotalDebt) ? LoansEngine.getTotalDebt(s) : 0;
-    const totalDebt = Math.round(assetSum.totalDebt || 0) + personalLoans + (s.money < 0 ? Math.abs(Math.round(s.money)) : 0);
+    const retainedDebt = Array.isArray(s.retainedAssetLoans)
+      ? s.retainedAssetLoans.reduce((acc, l) => acc + Math.max(0, Math.round((l && l.balance) || 0)), 0)
+      : 0;
+    const totalDebt = Math.round(assetSum.totalDebt || 0) + personalLoans + retainedDebt + (s.money < 0 ? Math.abs(Math.round(s.money)) : 0);
     const grossEstate = Math.max(0, personalNet + totalDebt);
     const netBeforeTax = Math.max(0, personalNet);
 
@@ -2259,14 +2313,29 @@ window.LegalInheritanceEngine = {
     const spouse = s.married && s.partnerId
       ? (s.relationships || []).find(r => r.id === s.partnerId && r.alive)
       : null;
-    const children = (s.relationships || []).filter(r => this._isChildRel(r) && r.alive);
+    const children = (s.relationships || []).filter(r => this._isChildRel(r) && r.alive && !r.disowned && r.role !== 'Anak (Dibuang)');
     const parents = (s.relationships || []).filter(r => this._isParentRel(r) && r.alive);
 
     const mode = (s.legal.wasiat && (s.legal.wasiat.willType || s.legal.wasiat.mode)) || 'equal';
+    const soleHeirId = (s.legal.wasiat && s.legal.wasiat.soleHeirId) || null;
     const shares = [];
 
     if (distributable > 0) {
-      if (mode === 'charity') {
+      if (mode === 'single' && soleHeirId) {
+        const eligiblePool = [...(spouse ? [spouse] : []), ...children];
+        const soleHeir = eligiblePool.find(r => r && r.id === soleHeirId);
+        if (soleHeir) {
+          shares.push({
+            id: soleHeir.id,
+            isEntity: false,
+            name: soleHeir.name,
+            role: soleHeir.role || 'Pewaris Tunggal',
+            fractionLabel: 'Pewaris Tunggal (Wasiat)',
+            pct: 100,
+            amount: distributable
+          });
+        }
+      } else if (mode === 'charity') {
         shares.push({ id: 'charity', isEntity: true, name: 'Yayasan Kebajikan Awam', role: 'Derma Wasiat', fractionLabel: 'Wasiat Kebajikan', pct: 100, amount: distributable });
       } else if (mode === 'spouse_all' && spouse) {
         shares.push({ id: spouse.id, isEntity: false, name: spouse.name, role: spouse.role || 'Pasangan', fractionLabel: 'Wasiat Penuh Pasangan', pct: 100, amount: distributable });

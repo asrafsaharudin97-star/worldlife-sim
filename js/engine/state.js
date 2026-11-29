@@ -526,6 +526,7 @@ window.GameState = {
     if (typeof s.investigatedThreatThisYear !== 'boolean') s.investigatedThreatThisYear = false;
     if (typeof s.hiddenDocumentsCount !== 'number' || Number.isNaN(s.hiddenDocumentsCount)) s.hiddenDocumentsCount = 0;
     if (typeof s.hasHiddenDocuments !== 'boolean') s.hasHiddenDocuments = s.hiddenDocumentsCount > 0;
+    if (!Array.isArray(s.retainedAssetLoans)) s.retainedAssetLoans = [];
     if (typeof s.collectibleAcquisitionsThisYear !== 'number' || Number.isNaN(s.collectibleAcquisitionsThisYear)) s.collectibleAcquisitionsThisYear = 0;
     if (typeof s.studentLoan !== 'number' || Number.isNaN(s.studentLoan)) s.studentLoan = Math.max(0, Math.round((s.education && s.education.educationLoan) || 0));
     if (typeof s.hospitalVisitedThisYear !== 'boolean') s.hospitalVisitedThisYear = false;
@@ -683,11 +684,14 @@ window.GameState = {
       ? LoansEngine.getTotalDebt(s)
       : 0;
     const eduLoan = Math.max(0, Math.round((s.education && s.education.educationLoan) || s.studentLoan || 0));
+    const retainedDebt = Array.isArray(s.retainedAssetLoans)
+      ? s.retainedAssetLoans.reduce((acc, l) => acc + Math.max(0, Math.round((l && l.balance) || 0)), 0)
+      : 0;
     if (window.AssetsEngine && AssetsEngine.getAssetCashflowSummary) {
       const aSum = AssetsEngine.getAssetCashflowSummary(s);
-      return Math.round((s.money || 0) + (aSum.totalAssetValue || 0) + ceoEquity - (aSum.totalDebt || 0) - personalLoans - eduLoan);
+      return Math.round((s.money || 0) + (aSum.totalAssetValue || 0) + ceoEquity - (aSum.totalDebt || 0) - personalLoans - eduLoan - retainedDebt);
     }
-    let total = (s.money || 0) + (s.investments || 0) + ceoEquity - personalLoans - eduLoan;
+    let total = (s.money || 0) + (s.investments || 0) + ceoEquity - personalLoans - eduLoan - retainedDebt;
     if (s.assets && Array.isArray(s.assets.properties)) {
       for (const p of s.assets.properties) total += (p.value || 0);
     }

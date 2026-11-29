@@ -2326,7 +2326,14 @@ window.Modals = {
       bodyHtml: `
         <div class="info-banner highlight">
           <strong>🏛️ Sistem Pewarisan:</strong> ${Utils.escapeHtml(report.systemName)}<br/>
-          <strong>📜 Wasiat Semasa:</strong> ${Utils.escapeHtml(LegalInheritanceEngine.getWasiatSummary(s))}<br/>
+          <strong>📜 Wasiat Semasa:</strong> ${(() => {
+            const wObj = s.legal && s.legal.wasiat;
+            if (wObj && (wObj.mode === 'single' || wObj.willType === 'single') && wObj.soleHeirId) {
+              const sole = (s.relationships || []).find(r => r && r.id === wObj.soleHeirId && r.alive && !r.disowned);
+              if (sole) return `Pewaris Tunggal — ${Utils.escapeHtml(sole.name)}`;
+            }
+            return Utils.escapeHtml(LegalInheritanceEngine.getWasiatSummary(s));
+          })()}<br/>
           Harta Peribadi Boleh Agih: <strong>${fmt(Math.max(0, report.distributable || 0))}</strong>${report.taxRatePct > 0 ? ` (Cukai Pusaka ${report.taxRatePct}%)` : ' (0% Cukai Pusaka)'}
           ${(() => {
             const aSum = (window.AssetsEngine && AssetsEngine.getAssetCashflowSummary) ? AssetsEngine.getAssetCashflowSummary(s) : null;
@@ -2627,20 +2634,49 @@ window.Modals = {
             ` : ''}
 
             <div class="section-heading" style="margin-top:6px;">🏠 Pindahkan Aset &amp; Pelaburan ke Yayasan</div>
+            ${(() => {
+              const eligibleHeirs = (s.relationships || []).filter(r => r && r.alive && !r.disowned && r.role !== 'Anak (Dibuang)' && (r.id === s.partnerId || LegalInheritanceEngine._isChildRel(r)));
+              const curSoleId = (s.legal && s.legal.wasiat && s.legal.wasiat.soleHeirId) || '';
+              return `
+                <div class="migration-card" style="margin-bottom:10px;padding:10px;">
+                  <div style="font-size:12px;font-weight:700;margin-bottom:6px;">📜 Mod Pembahagian Wasiat</div>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
+                    <button type="button" class="btn-sm ${curMode !== 'single' ? 'primary' : 'secondary'}" id="btn-will-mode-equal" style="flex:1;">⚖️ Bahagi Sama Rata</button>
+                  </div>
+                  ${eligibleHeirs.length > 0 ? `
+                    <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                      <select class="form-input" id="sel-sole-heir" style="flex:1;padding:6px;border-radius:6px;font-size:11.5px;">
+                        ${eligibleHeirs.map(h => `<option value="${h.id}" ${h.id === curSoleId ? 'selected' : ''}>${Utils.escapeHtml(h.name)} (${Utils.escapeHtml(h.role || 'Waris')})</option>`).join('')}
+                      </select>
+                      <button type="button" class="btn-sm ${curMode === 'single' ? 'primary' : 'secondary'}" id="btn-will-save-single">👑 Simpan Pewaris Tunggal</button>
+                    </div>
+                    <div style="font-size:10.5px;color:var(--text-muted);margin-top:5px;">Nota: Mengetepikan waris lain boleh menjejaskan hubungan keluarga.</div>
+                  ` : `<div style="font-size:11px;color:var(--text-muted);">Tiada pasangan atau anak sah yang layak untuk Pewaris Tunggal buat masa ini.</div>`}
+                </div>
+              `;
+            })()}
             ${(ownedProps.length + ownedVehs.length + ownedInvs.length) === 0 ? `
-              <div style="font-size:11.5px;color:#64748b;margin-bottom:8px;">Tiada hartanah, kenderaan atau pelaburan peribadi untuk dipindahkan.</div>
+              <div style="font-size:11.5px;color:#64748b;margin-bottom:8px;">Tiada hartanah atau pelaburan peribadi untuk dipindahkan.</div>
             ` : `
+              ${ownedProps.some(p => p && ((p.mortgage && p.mortgage.balance > 0) || p.mortgageBalance > 0 || p.loanBalance > 0)) ? `
+                <div class="info-banner" style="font-size:11.5px;margin-bottom:8px;border-left:4px solid #f59e0b;">
+                  <strong>Nota:</strong> Baki pinjaman pembelian aset ini akan kekal sebagai tanggungan hutang peribadi anda dan terus dibayar setiap tahun walaupun aset dipindahkan ke Yayasan.
+                </div>
+              ` : ''}
               <div class="action-list" style="margin-bottom:10px;">
-                ${ownedProps.map(p => `
+                ${ownedProps.map(p => {
+                  const hasDebt = Boolean(p && ((p.mortgage && p.mortgage.balance > 0) || p.mortgageBalance > 0 || p.loanBalance > 0));
+                  return `
                   <button type="button" class="action-item btn-trust-in-asset" data-atype="property" data-uid="${p.uid}">
                     <span class="ai-icon">${p.icon || '🏠'}</span>
                     <span class="ai-content">
                       <span class="ai-title">${Utils.escapeHtml(p.name)}</span>
-                      <span class="ai-desc">Hartanah • Nilai: ${fmt(p.value || 0)}</span>
+                      <span class="ai-desc">Hartanah • Nilai: ${fmt(p.value || 0)}${hasDebt ? ' • ⚠️ Masih berhutang (hutang kekal peribadi)' : ''}</span>
                     </span>
                     <span class="ai-right free">Pindah →</span>
                   </button>
-                `).join('')}
+                `;
+                }).join('')}
                 ${ownedVehs.map(v => `
                   <button type="button" class="action-item btn-trust-in-asset" data-atype="vehicle" data-uid="${v.uid}">
                     <span class="ai-icon">${v.icon || '🚗'}</span>
@@ -2801,6 +2837,21 @@ window.Modals = {
       });
     });
 
+    const btnWillEqual = document.getElementById('btn-will-mode-equal');
+    if (btnWillEqual) btnWillEqual.addEventListener('click', () => {
+      const res = LegalInheritanceEngine.setSoleHeirWill(s, null);
+      App.toast(res.msg, res.ok ? 'success' : 'error');
+      App.renderAll();
+      this.showWasiatModal(onBack);
+    });
+    const btnWillSingle = document.getElementById('btn-will-save-single');
+    if (btnWillSingle) btnWillSingle.addEventListener('click', () => {
+      const sel = document.getElementById('sel-sole-heir');
+      const res = LegalInheritanceEngine.setSoleHeirWill(s, sel ? sel.value : null);
+      App.toast(res.msg, res.ok ? 'success' : 'error');
+      App.renderAll();
+      this.showWasiatModal(onBack);
+    });
     document.querySelectorAll('.btn-trust-in-asset').forEach(btn => {
       btn.addEventListener('click', () => {
         const atype = btn.dataset.atype, uid = btn.dataset.uid;
@@ -5093,7 +5144,20 @@ window.Modals = {
               </div>
             </div>
           `;
-        }).join('');
+        }).join('') + ((Array.isArray(s.retainedAssetLoans) && s.retainedAssetLoans.length > 0) ? `
+          <div class="section-heading" style="margin-top:8px;">🏠 Pinjaman Aset Dikekalkan (Aset di Yayasan)</div>
+          ${s.retainedAssetLoans.map(rl => `
+            <div class="migration-card" style="padding:8px 10px;margin-bottom:6px;border-color:#fca5a5;">
+              <div class="mig-head">
+                <div class="mig-title">🏠 ${Utils.escapeHtml(rl.assetName || 'Aset Yayasan')}</div>
+                <strong style="color:var(--red);">${fmt(rl.balance || 0)}</strong>
+              </div>
+              <div style="font-size:11px;color:var(--text-secondary);">
+                Ansuran Tahunan: <strong>${fmt(rl.annualPayment || 0)}/thn</strong> • Baki Tempoh: <strong>${rl.yearsLeft || 0} tahun</strong>
+              </div>
+            </div>
+          `).join('')}
+        ` : '');
 
     let tabBody = '';
     if (activeTab === 'bank') {
