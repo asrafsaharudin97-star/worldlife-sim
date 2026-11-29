@@ -1047,7 +1047,7 @@ window.Modals = {
     });
     const disownBtn = document.getElementById('btn-rel-disown-child');
     if (disownBtn) disownBtn.addEventListener('click', () => {
-      if (!confirm(`Pasti mahu membuang ${rel.name} daripada keluarga? Hak warisan akan digugurkan dan boleh mencetuskan dendam.`)) return;
+      if (!confirm(`Pasti mahu membuang ${rel.name} daripada keluarga? Hubungan kekeluargaan akan diputuskan dan hak warisan akan digugurkan.`)) return;
       const r = SecurityThreats.disownChild(s, rel.id);
       App.toast(r.msg, r.ok ? 'warning' : 'error');
       App.renderAll();
@@ -2192,23 +2192,30 @@ window.Modals = {
           const compLabel = SecurityThreats.COMPLEXITY_LABELS[t.complexity] || 'Sederhana';
           const stLabel = SecurityThreats.STATUS_LABELS[t.status] || 'Samar';
           const isStrong = t.status === 'strong';
+          const maxInv = SecurityThreats.MAX_INVESTIGATIONS_PER_THREAT || 10;
+          const invCount = Math.max(0, Math.min(maxInv, Number(t.investigationCount ?? t.cluesFound ?? 0) || 0));
+          const invDoneThisYear = Boolean(s.investigatedThreatThisYear || s.lastInvestigatedYear === s.year);
+          const invDisabled = isStrong || invDoneThisYear || invCount >= maxInv;
+          const invBtnLabel = isStrong
+            ? '✓ Bukti Kukuh'
+            : (invDoneThisYear ? '✓ Sudah Disiasat Tahun Ini' : `🔍 Siasat (${fmt(Utils.usdToLocal(1800, s.countryId))})`);
           return `
-            <div class="migration-card" style="border-color:${isStrong ? '#16a34a' : '#f59e0b'};margin-bottom:8px;padding:10px;">
+            <div class="migration-card" style="border-color:${isStrong ? 'var(--green)' : '#f59e0b'};margin-bottom:8px;padding:10px;">
               <div class="mig-head">
                 <div class="mig-title">👁️ Kes Ancaman (${Utils.escapeHtml(t.relationType)})</div>
-                <span class="cat-badge" style="background:${isStrong ? '#dcfce7' : '#fef3c7'};color:${isStrong ? '#166534' : '#92400e'};">${stLabel}</span>
+                <span class="cat-badge" style="background:${isStrong ? 'var(--green-soft)' : '#fef3c7'};color:${isStrong ? '#166534' : '#92400e'};">${stLabel}</span>
               </div>
-              <div style="font-size:11.5px;color:#475569;margin:5px 0;">
-                Kerumitan: <strong>${compLabel}</strong> • Petunjuk: <strong>${t.cluesFound || 0}/${t.cluesRequired}</strong>
+              <div style="font-size:11.5px;color:var(--text-secondary);margin:5px 0;">
+                Kerumitan: <strong>${compLabel}</strong> • Siasatan: <strong>${invCount}/${maxInv}</strong> • Petunjuk: <strong>${t.cluesFound || 0}/${t.cluesRequired}</strong>
               </div>
               ${(t.cluesLog && t.cluesLog.length > 0) ? `
-                <div style="font-size:11px;color:#334155;background:#f8fafc;border-radius:6px;padding:6px 8px;margin-bottom:6px;line-height:1.45;">
+                <div style="font-size:11px;color:var(--text-main);background:var(--bg-muted);border-radius:6px;padding:6px 8px;margin-bottom:6px;line-height:1.45;">
                   ${t.cluesLog.slice(-3).map(c => `• ${Utils.escapeHtml(c)}`).join('<br/>')}
                 </div>
               ` : ''}
               <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-                <button type="button" class="btn-sm secondary btn-sec-investigate" data-tid="${t.id}" style="flex:1;" ${isStrong ? 'disabled' : ''}>
-                  ${isStrong ? '✓ Bukti Kukuh' : `🔍 Siasat (${fmt(Utils.usdToLocal(1800, s.countryId))})`}
+                <button type="button" class="btn-sm secondary btn-sec-investigate" data-tid="${t.id}" style="flex:1;" ${invDisabled ? 'disabled' : ''}>
+                  ${invBtnLabel}
                 </button>
                 ${isStrong ? `
                   <select class="form-input sel-sec-suspect" data-tid="${t.id}" style="flex:1;padding:6px;border-radius:6px;font-size:11.5px;">

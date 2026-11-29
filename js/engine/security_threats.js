@@ -90,7 +90,7 @@ window.SecurityThreats = {
     GameState.adjustStats({ happiness: -10 });
     if (window.KarmaEndings) KarmaEndings.adjustAlignment({ stress: 12, karma: -10 });
     GameState.addJournalEntry(
-      `🚪 Anda membuang ${child.name} daripada keluarga dan menggugurkan semua hak warisannya. Hubungan kini terputus dan penuh permusuhan.`,
+      `🚪 Anda membuang ${child.name} daripada keluarga dan menggugurkan semua hak warisannya. Hubungan kekeluargaan kini terputus secara rasmi.`,
       'warning'
     );
     GameState.save();
@@ -174,13 +174,27 @@ window.SecurityThreats = {
     return { ok: true, msg: 'Fail Kes Legasi telah ditutup dan diarkibkan.' };
   },
 
+  MAX_INVESTIGATIONS_PER_THREAT: 10,
+
   investigateThreat(s, threatId) {
     if (!s) return { ok: false, msg: 'Keadaan watak tidak sah.' };
     this.ensureFields(s);
     if (s.prison && s.prison.inPrison) return { ok: false, msg: 'Siasatan disekat semasa dalam tahanan.' };
+    if (s.investigatedThreatThisYear || s.lastInvestigatedYear === s.year) {
+      return { ok: false, msg: 'Siasatan ancaman hanya boleh dilakukan sekali setahun. Tunggu tahun hadapan untuk petunjuk seterusnya.' };
+    }
     const thr = s.threats.find(t => t && t.id === threatId && !t.resolved);
     if (!thr) return { ok: false, msg: 'Kes ancaman tidak ditemui.' };
+    const maxInv = this.MAX_INVESTIGATIONS_PER_THREAT;
+    thr.maxInvestigations = maxInv;
+    thr.investigationCount = Math.max(0, Math.min(maxInv, Number(thr.investigationCount ?? thr.cluesFound ?? 0) || 0));
+    thr.cluesRequired = Math.max(1, Math.min(maxInv, Number(thr.cluesRequired) || maxInv));
     if (thr.status === 'strong') return { ok: false, msg: 'Kes ini sudah mencapai tahap Bukti Kukuh — anda boleh terus membuat Laporan Polis.' };
+    if (thr.investigationCount >= maxInv) {
+      thr.status = 'strong';
+      GameState.save();
+      return { ok: false, msg: 'Had maksimum 10 kali siasatan telah dicapai — bukti sudah mencukupi untuk Laporan Polis.' };
+    }
 
     const fee = Utils.usdToLocal(1800, s.countryId || 'MY');
     if ((s.money || 0) < fee) {
@@ -188,12 +202,15 @@ window.SecurityThreats = {
     }
     s.money -= fee;
     if (window.GameState && GameState.logCashFlow) GameState.logCashFlow(s, -fee, 'Yuran Siasatan Persendirian', 'guaman');
-    thr.cluesFound = Math.min(thr.cluesRequired, (thr.cluesFound || 0) + 1);
+    s.investigatedThreatThisYear = true;
+    s.lastInvestigatedYear = s.year;
+    thr.investigationCount = Math.min(maxInv, thr.investigationCount + 1);
+    thr.cluesFound = Math.min(maxInv, (thr.cluesFound || 0) + 1);
     const clueText = Utils.pick(this.SUBTLE_CLUES);
     if (!Array.isArray(thr.cluesLog)) thr.cluesLog = [];
     thr.cluesLog.push(`Tahun ${s.year}: ${clueText}`);
 
-    if (thr.cluesFound >= thr.cluesRequired) {
+    if (thr.investigationCount >= maxInv || thr.cluesFound >= thr.cluesRequired) {
       thr.status = 'strong';
     } else if (thr.cluesFound >= Math.ceil(thr.cluesRequired / 2)) {
       thr.status = 'suspicious';
@@ -201,9 +218,12 @@ window.SecurityThreats = {
       thr.status = 'vague';
     }
 
-    GameState.addJournalEntry(`🔎 Siasatan kes ancaman (${this.STATUS_LABELS[thr.status]}): ${clueText}`);
+    const finalNote = thr.investigationCount >= maxInv
+      ? ` Siasatan ke-${maxInv}/${maxInv} selesai — identiti dalang dan bukti kukuh kini sedia untuk Laporan Polis!`
+      : '';
+    GameState.addJournalEntry(`🔎 Siasatan kes ancaman (${thr.investigationCount}/${maxInv} • ${this.STATUS_LABELS[thr.status]}): ${clueText}${finalNote}`);
     GameState.save();
-    return { ok: true, status: thr.status, msg: `Petunjuk baharu ditemui! Status bukti kini: ${this.STATUS_LABELS[thr.status]}.` };
+    return { ok: true, status: thr.status, msg: `Siasatan ${thr.investigationCount}/${maxInv} selesai! Status bukti: ${this.STATUS_LABELS[thr.status]}.${finalNote}` };
   },
 
   reportThreatToPolice(s, threatId, chosenSuspectName) {
@@ -236,6 +256,7 @@ window.SecurityThreats = {
   tickYearlySecurity(s) {
     if (!s || !s.alive) return null;
     this.ensureFields(s);
+    s.investigatedThreatThisYear = false;
 
     // 1. Yuran & Peringatan Tamat Tempoh Kontrak Pengawal Peribadi (tiada auto-renew)
     if (s.bodyguard && s.bodyguard.active) {
