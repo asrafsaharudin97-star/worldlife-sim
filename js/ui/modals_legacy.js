@@ -277,7 +277,6 @@ window.LegacyModals = {
           ${filterPillsHtml}
         </div>
 
-        ${licShortcutHtml}
         <div class="action-list">${cardsHtml || emptyMsg}</div>
       `;
     },

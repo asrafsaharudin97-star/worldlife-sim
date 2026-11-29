@@ -65,16 +65,14 @@ window.AssetModals = {
       <div class="tab-pills" style="margin-bottom:0;">
         <button type="button" class="tab-pill asset-tab-pill ${tab === 'portfolio' ? 'active' : ''}" data-atab="portfolio">📊 Portfolio Saya</button>
         <button type="button" class="tab-pill asset-tab-pill ${tab === 'realestate' ? 'active' : ''}" data-atab="realestate">🏠 Hartanah</button>
-        <button type="button" class="tab-pill asset-tab-pill ${tab === 'vehicles' ? 'active' : ''}" data-atab="vehicles">🚗 Kenderaan</button>
         <button type="button" class="tab-pill asset-tab-pill ${tab === 'investments' ? 'active' : ''}" data-atab="investments">📈 Pelaburan</button>
         <button type="button" class="tab-pill asset-tab-pill ${tab === 'collectibles' ? 'active' : ''}" data-atab="collectibles">💎 Koleksi</button>
       </div>
     `;
 
     let body = '';
-    if (tab === 'portfolio') body = this._renderPortfolioTab(s, c);
+    if (tab === 'portfolio' || tab === 'vehicles') body = this._renderPortfolioTab(s, c);
     else if (tab === 'realestate') body = this._renderRealEstateTab(s, c);
-    else if (tab === 'vehicles') body = this._renderVehiclesTab(s, c);
     else if (tab === 'investments') body = this._renderInvestmentsTab(s, c);
     else body = this._renderCollectiblesTab(s, c);
 
@@ -116,7 +114,7 @@ window.AssetModals = {
     if (!hasAny) {
       return `
         <div class="assets-portfolio-section">
-          <div class="info-banner highlight">📊 Portfolio anda masih kosong! Mula bina kekayaan dengan membeli <strong>Hartanah</strong>, <strong>Kenderaan</strong>, <strong>Pelaburan</strong> atau <strong>Koleksi</strong> pada tab di atas.</div>
+          <div class="info-banner highlight">📊 Portfolio anda masih kosong! Mula bina kekayaan dengan membeli <strong>Hartanah</strong>, <strong>Pelaburan</strong> atau <strong>Koleksi</strong> pada tab di atas.</div>
         </div>
       `;
     }

@@ -26,7 +26,7 @@ window.AssetsEngine = {
       s.assets = { properties: [], vehicles: [], collectibles: [], portfolio: {} };
     }
     if (!Array.isArray(s.assets.properties)) s.assets.properties = [];
-    if (!Array.isArray(s.assets.vehicles)) s.assets.vehicles = [];
+    s.assets.vehicles = [];
     if (!Array.isArray(s.assets.collectibles)) s.assets.collectibles = [];
     if (typeof s.collectibleAcquisitionsThisYear !== 'number' || Number.isNaN(s.collectibleAcquisitionsThisYear)) {
       s.collectibleAcquisitionsThisYear = 0;

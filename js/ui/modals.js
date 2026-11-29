@@ -3472,16 +3472,6 @@ window.Modals = {
                 <span class="ai-right">Buka →</span>
               </button>
             ` : ''}
-            ${s.age >= 16 && !(s.licenses && s.licenses.moto && s.licenses.car) ? `
-              <button class="action-item" id="act-driving-test" ${s.prison && s.prison.inPrison ? 'disabled' : ''}>
-                <span class="ai-icon">🪪</span>
-                <span class="ai-content">
-                  <span class="ai-title">Ambil Lesen Memandu</span>
-                  <span class="ai-desc">Lesen Motosikal (16+) &amp; Lesen Kereta (17+) di Institut Memandu</span>
-                </span>
-                <span class="ai-right">Buka →</span>
-              </button>
-            ` : ''}
           </div>
         ` : ''}
       `;

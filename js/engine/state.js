@@ -686,9 +686,6 @@ window.GameState = {
       return Math.round((s.money || 0) + (aSum.totalAssetValue || 0) + ceoEquity - (aSum.totalDebt || 0) - personalLoans - eduLoan);
     }
     let total = (s.money || 0) + (s.investments || 0) + ceoEquity - personalLoans - eduLoan;
-    if (s.assets && Array.isArray(s.assets.vehicles)) {
-      for (const v of s.assets.vehicles) total += (v.value || 0);
-    }
     if (s.assets && Array.isArray(s.assets.properties)) {
       for (const p of s.assets.properties) total += (p.value || 0);
     }
