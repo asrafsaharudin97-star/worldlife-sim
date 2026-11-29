@@ -220,6 +220,7 @@ window.LegalInheritanceEngine = {
     const ft = s.familyTrust;
     ft.active = Boolean(ft.active);
     ft.balance = Math.max(0, Math.round(Number(ft.balance) || 0));
+    if (!Array.isArray(ft.cashFlowLog)) ft.cashFlowLog = [];
     if (!Array.isArray(ft.assets)) ft.assets = [];
     if (!Array.isArray(ft.investments)) ft.investments = [];
     ft.feeRate = 1.5;
@@ -476,11 +477,65 @@ window.LegalInheritanceEngine = {
     return { ok: true, msg: `Domisil Yayasan berjaya dipindahkan ke ${newC ? newC.name : destId}!` };
   },
 
+  logTrustCashFlow(s, delta, label = 'Transaksi Yayasan', category = 'yayasan') {
+    if (!s || !s.familyTrust) return;
+    const num = Math.round(Number(delta) || 0);
+    if (!Number.isFinite(num) || num === 0) return;
+    const ft = s.familyTrust;
+    if (!Array.isArray(ft.cashFlowLog)) ft.cashFlowLog = [];
+    ft.cashFlowLog.unshift({
+      year: Number(s.year) || 2026,
+      age: Number(s.age) || 0,
+      type: num > 0 ? 'in' : 'out',
+      amount: Math.abs(num),
+      balanceAfter: Math.max(0, Math.round(Number(ft.balance) || 0)),
+      label: String(label).slice(0, 90),
+      category: String(category || 'yayasan')
+    });
+    if (ft.cashFlowLog.length > 60) ft.cashFlowLog = ft.cashFlowLog.slice(0, 60);
+  },
+
+  getTrustCashFlowSummary(s) {
+    const ft = s && s.familyTrust;
+    const logs = (ft && Array.isArray(ft.cashFlowLog)) ? ft.cashFlowLog : [];
+    const curYear = Number(s && s.year) || 2026;
+    let yearlyInflow = 0;
+    let yearlyOutflow = 0;
+    for (const tr of logs) {
+      if (!tr || Number(tr.year) !== curYear) continue;
+      const amt = Math.max(0, Math.round(Number(tr.amount) || 0));
+      if (tr.type === 'in') yearlyInflow += amt;
+      else yearlyOutflow += amt;
+    }
+    return {
+      yearlyInflow,
+      yearlyOutflow,
+      netCashFlow: yearlyInflow - yearlyOutflow,
+      recentTransactions: logs.slice(0, 6).map(tr => ({
+        year: tr.year,
+        type: tr.type,
+        amount: tr.amount,
+        label: tr.label
+      }))
+    };
+  },
+
   convertTrustCurrency(s, fromId, toId) {
     if (!s || !s.familyTrust || !fromId || !toId || fromId === toId) return;
     if (!window.Utils || !Utils.convertMoney) return;
     const ft = s.familyTrust;
     ft.balance = Math.max(0, Utils.convertMoney(ft.balance || 0, fromId, toId));
+    if (Array.isArray(ft.cashFlowLog)) {
+      ft.cashFlowLog.forEach(tr => {
+        if (!tr) return;
+        if (typeof tr.amount === 'number' && Number.isFinite(tr.amount)) {
+          tr.amount = Math.max(0, Math.round(Utils.convertMoney(tr.amount, fromId, toId)));
+        }
+        if (typeof tr.balanceAfter === 'number' && Number.isFinite(tr.balanceAfter)) {
+          tr.balanceAfter = Math.max(0, Math.round(Utils.convertMoney(tr.balanceAfter, fromId, toId)));
+        }
+      });
+    }
     if (ft.unpaidFees > 0) ft.unpaidFees = Math.max(0, Utils.convertMoney(ft.unpaidFees, fromId, toId));
     if (ft.prevTotalValue > 0) ft.prevTotalValue = Math.max(0, Utils.convertMoney(ft.prevTotalValue, fromId, toId));
     if (ft.baselineValue > 0) ft.baselineValue = Math.max(0, Utils.convertMoney(ft.baselineValue, fromId, toId));
@@ -655,6 +710,7 @@ window.LegalInheritanceEngine = {
       if (window.GameState && GameState.logCashFlow) GameState.logCashFlow(s, -offer.cost, `Upah Pengurus Dana (${yrs} Thn)`, 'yayasan');
     } else if (s.familyTrust.balance >= offer.cost) {
       s.familyTrust.balance -= offer.cost;
+      this.logTrustCashFlow(s, -offer.cost, `Upah Pengurus Dana (${yrs} Thn)`, 'pengurusan');
     } else {
       return { ok: false, msg: `Baki tidak mencukupi — yuran lantikan (${yrs} tahun) ialah ${Utils.formatMoney(offer.cost, s.countryId)}.` };
     }
@@ -772,7 +828,8 @@ window.LegalInheritanceEngine = {
         kenderaanCount: vehCount,
         pusakaDipamerkanCount: dispColCount
       },
-      flaggedRisks
+      flaggedRisks,
+      cashFlowSummary: this.getTrustCashFlowSummary(s)
     };
 
     const fallbackReport = this._buildFallbackFundReport(payload);
@@ -1036,6 +1093,7 @@ window.LegalInheritanceEngine = {
 
     if (s.familyTrust.balance >= cost) {
       s.familyTrust.balance -= cost;
+      this.logTrustCashFlow(s, -cost, `Baik Pulih Hartanah (${p.name})`, 'penyelenggaraan');
     } else if (s.money >= cost) {
       s.money -= cost;
       if (window.GameState && GameState.logCashFlow) GameState.logCashFlow(s, -cost, `Baik Pulih Hartanah Yayasan (${p.name})`, 'yayasan');
@@ -1064,6 +1122,7 @@ window.LegalInheritanceEngine = {
 
     s.familyTrust.assets.splice(idx, 1);
     s.familyTrust.balance += net;
+    this.logTrustCashFlow(s, net, `Jualan Aset Yayasan (${asset.name})`, 'jualan');
     GameState.addJournalEntry(
       `💵 Jualan Terus Aset Yayasan (${asset.name}): Kasar ${Utils.formatMoney(gross, s.countryId)} — Cukai Korporat (${Math.round(corpRate * 100)}%: -${Utils.formatMoney(corpTax, s.countryId)}) → Bersih ${Utils.formatMoney(net, s.countryId)} dikreditkan ke Tabung Yayasan.`,
       'milestone'
@@ -1095,6 +1154,7 @@ window.LegalInheritanceEngine = {
     }
     s.familyTrust.balance += net;
     const inst = (window.AssetsData && AssetsData.INVESTMENTS) ? AssetsData.INVESTMENTS.find(x => x.id === instId) : null;
+    this.logTrustCashFlow(s, net, `Jualan Pelaburan (${inst ? inst.name : instId})`, 'jualan');
     GameState.addJournalEntry(
       `📈💵 Jualan Pelaburan Yayasan (${inst ? inst.name : instId} ${Math.round(frac * 100)}%): Kasar ${Utils.formatMoney(gross, s.countryId)} — Cukai Korporat (${Math.round(corpRate * 100)}%: -${Utils.formatMoney(corpTax, s.countryId)}) → Bersih ${Utils.formatMoney(net, s.countryId)} dikreditkan ke Yayasan.`
     );
@@ -1288,6 +1348,7 @@ window.LegalInheritanceEngine = {
       s.money -= amt;
       if (window.GameState && GameState.logCashFlow) GameState.logCashFlow(s, -amt, `Suntikan Yayasan Luar Pesisir (${channelLabel})`, 'yayasan');
       s.familyTrust.balance += netAmt;
+      this.logTrustCashFlow(s, netAmt, `Suntikan Tunai Luar Pesisir (${channelLabel})`, 'suntikan');
       s.familyTrust.proxyUsedUsdThisYear[channel] = Math.round((s.familyTrust.proxyUsedUsdThisYear[channel] || 0) + amountUsd);
       this._adjustTrustBasis(s, netAmt);
       GameState.addJournalEntry(
@@ -1300,6 +1361,7 @@ window.LegalInheritanceEngine = {
     s.money -= amt;
     if (window.GameState && GameState.logCashFlow) GameState.logCashFlow(s, -amt, 'Suntikan Tunai ke Yayasan', 'yayasan');
     s.familyTrust.balance += amt;
+    this.logTrustCashFlow(s, amt, 'Suntikan Tunai Domestik', 'suntikan');
     this._adjustTrustBasis(s, amt);
     GameState.addJournalEntry(`🏛️ Memasukkan ${Utils.formatMoney(amt, s.countryId)} ke dalam Tabung Yayasan Keluarga (Dana Yayasan: ${Utils.formatMoney(s.familyTrust.balance, s.countryId)}).`);
     GameState.save();
@@ -1332,12 +1394,14 @@ window.LegalInheritanceEngine = {
         const riskRes = this._applyShadowProxyRisk(s, amt);
         if (riskRes && riskRes.intercepted) {
           s.familyTrust.balance = Math.max(0, Math.round((s.familyTrust.balance || 0) - riskRes.seized));
+          this.logTrustCashFlow(s, -riskRes.seized, 'Sitaan Pihak Berkuasa (Proksi Bayangan)', 'denda');
           s.familyTrust.proxyUsedUsdThisYear[channel] = Math.round((s.familyTrust.proxyUsedUsdThisYear[channel] || 0) + amountUsd);
           GameState.save();
           return { ok: false, intercepted: true, msg: `🚨 Pengeluaran dipintas pihak berkuasa! ${Utils.formatMoney(riskRes.seized, s.countryId)} disita daripada Yayasan.` };
         }
       }
       s.familyTrust.balance -= amt;
+      this.logTrustCashFlow(s, -amt, `Pengeluaran Luar Pesisir (${channelLabel})`, 'pengeluaran');
       s.money += netAmt;
       if (window.GameState && GameState.logCashFlow) GameState.logCashFlow(s, netAmt, `Pengeluaran Yayasan Luar Pesisir (${channelLabel})`, 'yayasan');
       s.familyTrust.proxyUsedUsdThisYear[channel] = Math.round((s.familyTrust.proxyUsedUsdThisYear[channel] || 0) + amountUsd);
@@ -1350,6 +1414,7 @@ window.LegalInheritanceEngine = {
     }
 
     s.familyTrust.balance -= amt;
+    this.logTrustCashFlow(s, -amt, 'Pengeluaran Tunai ke Akaun Peribadi', 'pengeluaran');
     s.money += amt;
     if (window.GameState && GameState.logCashFlow) GameState.logCashFlow(s, amt, 'Pengeluaran Tunai dari Yayasan', 'yayasan');
     this._adjustTrustBasis(s, -amt);
@@ -1434,6 +1499,7 @@ window.LegalInheritanceEngine = {
         s.money = Math.max(0, Math.round((s.money || 0) - moveCash));
         if (window.GameState && GameState.logCashFlow) GameState.logCashFlow(s, -moveCash, 'Pindahan Pukal Tunai ke Yayasan', 'yayasan');
         s.familyTrust.balance = Math.round((s.familyTrust.balance || 0) + moveCash);
+        this.logTrustCashFlow(s, moveCash, 'Pindahan Pukal Tunai ke Yayasan', 'suntikan');
         totalBasisDelta += moveCash;
       }
     }
@@ -1503,6 +1569,7 @@ window.LegalInheritanceEngine = {
     const fromTrust = Math.min(Math.max(0, Math.round(ft.balance || 0)), payAmt);
     const fromPersonal = payAmt - fromTrust;
     ft.balance = Math.max(0, Math.round((ft.balance || 0) - fromTrust));
+    if (fromTrust > 0) this.logTrustCashFlow(s, -fromTrust, 'Bayaran Tunggakan Yuran Yayasan', 'pengurusan');
     s.money = Math.round((s.money || 0) - fromPersonal);
     if (fromPersonal > 0 && window.GameState && GameState.logCashFlow) GameState.logCashFlow(s, -fromPersonal, 'Bayaran Tunggakan Yuran Yayasan', 'yayasan');
     ft.unpaidFees = Math.max(0, due - payAmt);
@@ -1758,6 +1825,9 @@ window.LegalInheritanceEngine = {
     const totalTrustYield = trustRentNet + trustDivIncome + trustDisplayNet;
     if (totalTrustYield !== 0) {
       ft.balance = Math.max(0, Math.round(ft.balance + totalTrustYield));
+      if (trustRentNet !== 0) this.logTrustCashFlow(s, trustRentNet, 'Hasil Sewa Bersih Hartanah Yayasan', 'pendapatan');
+      if (trustDivIncome > 0) this.logTrustCashFlow(s, trustDivIncome, 'Dividen & Pulangan Pelaburan Yayasan', 'pendapatan');
+      if (trustDisplayNet > 0) this.logTrustCashFlow(s, trustDisplayNet, 'Royalti Pameran Pusaka Yayasan', 'pendapatan');
       if (trustRentNet + trustDivIncome > 0) {
         GameState.addJournalEntry(`🏛️ Pendapatan Pasif Yayasan: +${Utils.formatMoney(trustRentNet + trustDivIncome, s.countryId)} (Sewa Bersih & Dividen/Faedah) dikreditkan terus ke Tabung Yayasan Keluarga.`);
       }
@@ -1780,6 +1850,7 @@ window.LegalInheritanceEngine = {
       if (fee > 0) {
         const paidFromTrust = Math.min(Math.max(0, Math.round(ft.balance || 0)), fee);
         ft.balance = Math.max(0, Math.round((ft.balance || 0) - paidFromTrust));
+        if (paidFromTrust > 0) this.logTrustCashFlow(s, -paidFromTrust, `Yuran Pengurusan Tahunan Yayasan (${ft.feeRate}%)`, 'pengurusan');
         const shortfall = Math.max(0, fee - paidFromTrust);
         if (shortfall === 0) {
           ft.lastPaidAge = s.age;

@@ -2495,17 +2495,47 @@ window.Modals = {
             ${(LegalInheritanceEngine && LegalInheritanceEngine.isFundManagerActive && LegalInheritanceEngine.isFundManagerActive(s)) ? (() => {
               const rep = ft.latestFundReport;
               const isLoading = Boolean(LegalInheritanceEngine && LegalInheritanceEngine._fundReportLoading);
+              const tcf = (LegalInheritanceEngine.getTrustCashFlowSummary) ? LegalInheritanceEngine.getTrustCashFlowSummary(s) : { yearlyInflow: 0, yearlyOutflow: 0, netCashFlow: 0 };
+              const tLogs = Array.isArray(ft.cashFlowLog) ? ft.cashFlowLog.slice(0, 12) : [];
+              const trustCfHtml = `
+                <div style="margin-top:8px;padding-top:8px;border-top:1px solid #e2e8f0;">
+                  <div style="font-size:11.5px;font-weight:700;color:#1e293b;margin-bottom:5px;">📒 Penyata Aliran Tunai Yayasan (Tahun ${s.year || 2026})</div>
+                  <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;font-size:11px;margin-bottom:6px;background:#f8fafc;padding:6px 8px;border-radius:6px;">
+                    <span>Masuk: <strong style="color:#16a34a;">+${fmt(tcf.yearlyInflow)}</strong></span>
+                    <span>Keluar: <strong style="color:#dc2626;">-${fmt(tcf.yearlyOutflow)}</strong></span>
+                    <span>Bersih: <strong style="color:${tcf.netCashFlow >= 0 ? '#16a34a' : '#dc2626'};">${tcf.netCashFlow >= 0 ? '+' : '-'}${fmt(Math.abs(tcf.netCashFlow))}</strong></span>
+                  </div>
+                  ${tLogs.length === 0 ? `<div style="font-size:11px;color:#64748b;">Belum ada transaksi tunai Yayasan direkodkan.</div>` : `
+                    <div style="display:flex;flex-direction:column;gap:4px;max-height:160px;overflow-y:auto;">
+                      ${tLogs.map(tr => `
+                        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:10.5px;padding:4px 6px;background:#ffffff;border:1px solid #e2e8f0;border-radius:6px;">
+                          <div style="min-width:0;">
+                            <div style="font-weight:600;color:#1e293b;">${Utils.escapeHtml(tr.label)}</div>
+                            <div style="color:#64748b;font-size:9.5px;">Tahun ${tr.year} (Umur ${tr.age})</div>
+                          </div>
+                          <div style="text-align:right;white-space:nowrap;">
+                            <div style="font-weight:700;color:${tr.type === 'in' ? '#16a34a' : '#dc2626'};">${tr.type === 'in' ? '+' : '-'}${fmt(tr.amount)}</div>
+                            <div style="color:#64748b;font-size:9.5px;">Baki: ${fmt(tr.balanceAfter)}</div>
+                          </div>
+                        </div>
+                      `).join('')}
+                    </div>
+                  `}
+                </div>
+              `;
               if (isLoading) {
                 return `
                   <div id="trust-fund-report-card" class="migration-card" style="border-color:#94a3b8;margin-bottom:10px;padding:10px;">
                     <div style="font-size:12px;color:#475569;">⏳ <strong>Pengurus Dana sedang menyusun laporan tahunan...</strong></div>
+                    ${trustCfHtml}
                   </div>
                 `;
               }
               if (!rep) {
                 return `
-                  <div id="trust-fund-report-card" class="info-banner" style="font-size:11.5px;margin-bottom:10px;color:#475569;">
-                    📊 Laporan tahunan pertama daripada Pengurus Dana akan diterbitkan selepas pusingan tahun hadapan.
+                  <div id="trust-fund-report-card" class="migration-card" style="border-color:#cbd5e1;margin-bottom:10px;padding:10px;">
+                    <div style="font-size:11.5px;color:#475569;">📊 Laporan tahunan pertama daripada Pengurus Dana akan diterbitkan selepas pusingan tahun hadapan.</div>
+                    ${trustCfHtml}
                   </div>
                 `;
               }
@@ -2528,6 +2558,7 @@ window.Modals = {
                     <div><strong>⚠️ Aset &amp; Faktor Berisiko:</strong> ${Utils.escapeHtml(rep.asetBerisiko)}</div>
                     <div><strong>🧭 Pelan Jangka Panjang:</strong> ${Utils.escapeHtml(rep.pelanJangkaPanjang)}</div>
                   </div>
+                  ${trustCfHtml}
                 </div>
               `;
             })() : ''}
