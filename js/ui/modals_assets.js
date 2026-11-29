@@ -387,7 +387,10 @@ window.AssetModals = {
     groups.forEach(grp => {
       html += `<div class="section-heading">📊 ${Utils.escapeHtml(grp)}</div>`;
       AssetsData.INVESTMENTS.filter(x => x.group === grp).forEach(inst => {
-        const info = s.assetMarket.invPrices[inst.id] || { price: AssetsEngine._scaleUsdToLocal(inst.baseUnitUsd, s.countryId, false), changePct: 0 };
+        const rawInfo = s.assetMarket.invPrices[inst.id] || { price: AssetsEngine._scaleUsdToLocal(inst.baseUnitUsd || 100, s.countryId, false), changePct: 0 };
+        const safePrice = Number.isFinite(Number(rawInfo.price)) && Number(rawInfo.price) > 0 ? Number(rawInfo.price) : Math.max(1, AssetsEngine._scaleUsdToLocal(inst.baseUnitUsd || 100, s.countryId, false) || 100);
+        const safeChPct = Number.isFinite(Number(rawInfo.changePct)) ? Number(rawInfo.changePct) : 0;
+        const info = { price: safePrice, changePct: safeChPct };
         const pos = s.assets.portfolio[inst.id];
         const heldVal = pos && pos.units > 0 ? Math.round(pos.units * info.price) : 0;
         const chColor = info.changePct >= 0 ? '#16a34a' : '#dc2626';

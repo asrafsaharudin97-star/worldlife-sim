@@ -2027,6 +2027,7 @@ window.Modals = {
 
     const catLabels = {
       aset: 'Aset & Koleksi',
+      keluarga: 'Keluarga & Pendidikan',
       guaman: 'Guaman & Saman',
       yayasan: 'Yayasan & Proksi',
       gaya_hidup: 'Gaya Hidup & Acara',

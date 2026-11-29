@@ -417,8 +417,11 @@ window.Relationships = {
     const initCgpa = Number(Math.max(2.5, Math.min(3.95, 2.75 + (smarts / 100) * 1.1)).toFixed(2));
 
     if (decision === 'sponsor_full') {
-      const firstYearFee = pref.yearlyFeeLocal;
+      const firstYearFee = Math.max(0, Math.round(Number(pref.yearlyFeeLocal) || 0));
       s.money = (s.money || 0) - firstYearFee;
+      if (firstYearFee > 0 && window.GameState && GameState.logCashFlow) {
+        GameState.logCashFlow(s, -firstYearFee, `Tajaan Universiti ${child.name}`, 'keluarga');
+      }
       child.closeness = Utils.clamp((child.closeness ?? 75) + 20, 0, 100);
       child.trust = Utils.clamp((child.trust ?? 75) + 15, 0, 100);
       child.uniEnrolled = true;
@@ -480,8 +483,11 @@ window.Relationships = {
       const relDrop = smoothlyAccepted ? -10 : -Utils.randInt(14, 20);
       child.closeness = Utils.clamp((child.closeness ?? 75) + relDrop, 10, 100);
 
-      const fee = pref.cheaperFeeLocal;
+      const fee = Math.max(0, Math.round(Number(pref.cheaperFeeLocal) || 0));
       s.money = (s.money || 0) - fee;
+      if (fee > 0 && window.GameState && GameState.logCashFlow) {
+        GameState.logCashFlow(s, -fee, `Tajaan Universiti ${child.name}`, 'keluarga');
+      }
       child.uniEnrolled = true;
       child.university = pref.cheaperTier.label;
       child.uniTier = pref.cheaperTier.id;

@@ -216,36 +216,46 @@ window.AssetsEngine = {
     const hasFinCert = Boolean(s.education && Array.isArray(s.education.certificates) && s.education.certificates.some(cid => /cfa|cpa|fin|akaun|kewangan|pelaburan|bisnes/i.test(String(cid))));
     AssetsData.INVESTMENTS.forEach(inst => {
       const prev = m.invPrices[inst.id];
-      const basePrice = this._scaleUsdToLocal(inst.baseUnitUsd, s.countryId, false);
-      if (!prev || opts.isRefresh) {
-        if (!prev) m.invPrices[inst.id] = { price: basePrice, changePct: 0 };
+      const baseUnit = Number.isFinite(Number(inst.baseUnitUsd)) && Number(inst.baseUnitUsd) > 0 ? Number(inst.baseUnitUsd) : 100;
+      const basePrice = Math.max(1, this._scaleUsdToLocal(baseUnit, s.countryId, false) || 100);
+      const prevPrice = (prev && Number.isFinite(Number(prev.price)) && Number(prev.price) > 0) ? Number(prev.price) : 0;
+      if (!prev || prevPrice <= 0 || opts.isRefresh) {
+        if (!prev || prevPrice <= 0) m.invPrices[inst.id] = { price: basePrice, changePct: 0 };
+        else if (!Number.isFinite(Number(prev.changePct))) prev.changePct = 0;
         return;
       }
       // Simpanan Tetap Bank (FD): modal dilindungi sepenuhnya (0% risiko rugi pokok)
       if (inst.id === 'inv_fd_bank') {
         const pos = s.assets && s.assets.portfolio && s.assets.portfolio[inst.id];
-        const avgBuy = (pos && pos.units > 0) ? Math.round(pos.totalCost / pos.units) : basePrice;
-        const protectedFloor = Math.max(basePrice, prev.price || 0, avgBuy);
+        const avgBuy = (pos && pos.units > 0 && Number.isFinite(pos.totalCost / pos.units)) ? Math.round(pos.totalCost / pos.units) : basePrice;
+        const protectedFloor = Math.max(basePrice, prevPrice, avgBuy);
         m.invPrices[inst.id] = { price: protectedFloor, changePct: 0 };
         return;
       }
-      let range = [inst.minRet, inst.maxRet];
-      if (inst.kind === 'stock' || inst.kind === 'reit') {
-        range = [inst.minRet + trend.stockShift[0] * 0.5, inst.maxRet + trend.stockShift[1] * 0.5];
+      const minR = Number.isFinite(Number(inst.minRet)) ? Number(inst.minRet) : -0.10;
+      const maxR = Number.isFinite(Number(inst.maxRet)) ? Number(inst.maxRet) : 0.14;
+      const stShift = Array.isArray(trend && trend.stockShift) ? trend.stockShift : [0, 0];
+      const gdShift = Array.isArray(trend && trend.goldShift) ? trend.goldShift : [0, 0];
+      const crShift = Array.isArray(trend && trend.cryptoShift) ? trend.cryptoShift : [0, 0];
+      let range = [minR, maxR];
+      if (inst.kind === 'stock' || inst.kind === 'reit' || inst.kind === 'foreign_stock') {
+        range = [minR + (Number(stShift[0]) || 0) * 0.5, maxR + (Number(stShift[1]) || 0) * 0.5];
       } else if (inst.kind === 'gold') {
-        range = [inst.minRet + trend.goldShift[0] * 0.6, inst.maxRet + trend.goldShift[1] * 0.6];
+        range = [minR + (Number(gdShift[0]) || 0) * 0.6, maxR + (Number(gdShift[1]) || 0) * 0.6];
       } else if (inst.kind === 'crypto' || inst.kind === 'altcoin') {
-        range = [inst.minRet + trend.cryptoShift[0] * 0.5, inst.maxRet + trend.cryptoShift[1] * 0.5];
+        range = [minR + (Number(crShift[0]) || 0) * 0.5, maxR + (Number(crShift[1]) || 0) * 0.5];
       }
       let pct = range[0] + Math.random() * (range[1] - range[0]);
+      if (!Number.isFinite(pct)) pct = 0;
       // Altcoin: peluang 10% rug-pull (-80%) atau 8% pump (+140%)!
       if (inst.kind === 'altcoin') {
         if (Utils.chance(0.10)) pct = -0.82;
         else if (Utils.chance(0.08)) pct = 1.45;
       }
       const certEdge = hasFinCert ? 0.015 : 0;
-      const nextPrice = Math.max(Math.round(basePrice * 0.12), Math.round(prev.price * (1 + pct + certEdge)));
-      m.invPrices[inst.id] = { price: nextPrice, changePct: Number((pct * 100).toFixed(1)) };
+      const nextPrice = Math.max(Math.max(1, Math.round(basePrice * 0.12)), Math.round(prevPrice * (1 + pct + certEdge)));
+      const safeChangePct = Number.isFinite(pct) ? Number((pct * 100).toFixed(1)) : 0;
+      m.invPrices[inst.id] = { price: Number.isFinite(nextPrice) ? nextPrice : basePrice, changePct: safeChangePct };
     });
 
     if (!opts.isRefresh) { m.globalProperties = []; m.globalVehicles = []; this.ensureGlobalMarkets(s); }
