@@ -90,7 +90,7 @@ window.LegacyModals = {
           <div class="lh-row">
             <div>
               <div class="lh-gen">👑 GENERASI ${d.generation}</div>
-              <div class="lh-name">${s ? Utils.escapeHtml(s.name) : 'Pengasas Dinasti'}</div>
+              <div class="lh-name">${s ? Utils.escapeHtml((window.CharacterStatus && CharacterStatus.getDisplayNameWithTitles) ? CharacterStatus.getDisplayNameWithTitles(s) : s.name) : 'Pengasas Dinasti'}</div>
             </div>
             <span class="legacy-status-pill ${status.cls}">${status.icon} ${status.label}</span>
           </div>

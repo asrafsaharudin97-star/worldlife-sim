@@ -29,7 +29,7 @@
 | `js/engine/special_modes_engine.js` | Mod khas (Mafia, Politik, Selebriti, Atlet, dll.) | `SpecialModesEngine` |
 | `js/engine/karma_endings.js` | Karma, populariti, haba polis, stres & pengakhiran | `KarmaEndings` |
 | `js/engine/dynasty.js` | Reputasi dinasti & rekod merentas generasi | `Dynasty` |
-| `js/engine/character_status.js` | Gelaran kehormat & ringkasan status watak | `CharacterStatus` |
+| `js/engine/character_status.js` | Gelaran kehormat & ringkasan status watak | `CharacterStatus` (`getDisplayNameWithTitles`) |
 | `js/services/ai_narrator.js` | Penjana naratif AI pilihan (fallback tempatan) | `AINarrator` |
 | `src/services/firebase.js` | Auth Google & Cloud Sync Slot ke Firestore | `FirebaseService` |
 | `js/data/*.js` | Bank data statik (negara, peristiwa, drama, aktiviti, aset, kerjaya, pendidikan, sosial, mod khas, petikan) | `COUNTRIES`, `GAME_EVENTS`, `LIFE_EVENTS`, `RelationshipDramaData`, `ActivitiesData`, `ActivitiesDeck`, `AssetsData`, `CareersData`, `EducationData`, `SocialMedia`, `SpecialModesData`, `Quotes` |

@@ -382,28 +382,48 @@ window.CharacterStatus = {
 
   getDisplayNameWithTitles(s) {
     if (!s) return '';
-    let baseName = s.name || '';
+    let baseName = String(s.name || '').trim();
     const prefixes = [];
+    const inPrison = Boolean(s.prison && s.prison.inPrison);
 
+    // 1. Gelaran Diraja / Darjah Kebesaran tertinggi (satu sahaja)
     const isRoyal = window.SpecialModesEngine && SpecialModesEngine.isPlayerRoyal && SpecialModesEngine.isPlayerRoyal(s);
-    if (!isRoyal && s.honors && s.honors.currentTitle && !(s.prison && s.prison.inPrison)) {
-      prefixes.push(s.honors.currentTitle);
-    }
-
-    if (s.activeSpecialMode && window.SpecialModesEngine && !(s.prison && s.prison.inPrison)) {
+    let topHonor = '';
+    if (!inPrison && s.activeSpecialMode && window.SpecialModesEngine) {
       const info = SpecialModesEngine.getActiveInfo(s);
       if (info && info.rank && info.rank.prefix) {
-        prefixes.push(info.rank.prefix);
+        topHonor = String(info.rank.prefix).trim();
       }
     }
-
-    const hasPosthumousDr = Boolean(!s.alive && s.education && s.education.posthumousAward && s.education.posthumousAward.grantsDrTitle);
-    const hasDr = Boolean(s.education && (s.education.hasDoctorateTitle || s.education.educationLevel === 'phd' || hasPosthumousDr));
-    if (hasDr && !/^Dr\.\s/i.test(baseName)) {
-      prefixes.push('Dr.');
+    if (!topHonor && !isRoyal && !inPrison && s.honors && s.honors.currentTitle) {
+      topHonor = String(s.honors.currentTitle).trim();
     }
+    if (topHonor) prefixes.push(topHonor);
 
-    return prefixes.length > 0 ? `${prefixes.join(' ')} ${baseName}` : baseName;
+    // 2. Gelaran Akademik / Profesional (Prof. Dr. / Prof. / Dr.) — termasuk pengesanan automatik save sedia ada
+    const ed = s.education || {};
+    const degrees = Array.isArray(ed.completedDegrees) ? ed.completedDegrees : [];
+    const hasPosthumousDr = Boolean(!s.alive && ed.posthumousAward && ed.posthumousAward.grantsDrTitle);
+    const hasPhdOrMedDegree = degrees.some(d => d && (
+      d.level === 'phd' ||
+      /medic|perubatan|pergigian|dentist|vet/i.test(String(d.field || d.fieldName || ''))
+    ));
+    const jobTitle = String((s.job && s.job.title) || '');
+    const careerHist = Array.isArray(s.careerHistory) ? s.careerHistory : [];
+    const hasMedJob = /(doktor|pakar bedah|pakar perubatan|pegawai perubatan|doctor|surgeon)/i.test(jobTitle)
+      || careerHist.some(h => h && /(doktor|pakar bedah|pakar perubatan|pegawai perubatan|doctor|surgeon)/i.test(String(h.title || '')));
+    const hasProf = /\b(profesor|professor|prof\.)\b/i.test(jobTitle)
+      || Boolean(ed.hasProfessorTitle)
+      || careerHist.some(h => h && /\b(profesor|professor|prof\.)\b/i.test(String(h.title || '')));
+    const hasDr = Boolean(ed.hasDoctorateTitle || ed.educationLevel === 'phd' || hasPosthumousDr || hasPhdOrMedDegree || hasMedJob);
+
+    // Buang sebarang awalan Prof./Dr. sedia ada pada baseName supaya tidak pernah berganda (cth: Dr. Dr.)
+    baseName = baseName.replace(/^(?:(?:Prof\.|Dr\.)\s+)+/i, '').trim();
+    if (hasProf && hasDr) prefixes.push('Prof. Dr.');
+    else if (hasProf) prefixes.push('Prof.');
+    else if (hasDr) prefixes.push('Dr.');
+
+    return prefixes.length > 0 ? `${prefixes.join(' ')} ${baseName}`.trim() : baseName;
   },
 
   // --------------------------------------------------------------------------

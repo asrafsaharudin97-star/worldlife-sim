@@ -4643,10 +4643,13 @@ window.Modals = {
     const trustExt = (livingKids.length === 0 && window.LegalInheritanceEngine && LegalInheritanceEngine.extinguishTrustOnNoHeir)
       ? LegalInheritanceEngine.extinguishTrustOnNoHeir(s)
       : { extinguished: false, lostValue: 0 };
+    const fullDisplayName = (window.CharacterStatus && CharacterStatus.getDisplayNameWithTitles)
+      ? CharacterStatus.getDisplayNameWithTitles(s)
+      : s.name;
     const noHeirBanner = livingKids.length === 0 ? `
       <div class="info-banner" style="background:#fef2f2;border-color:#fca5a5;color:#991b1b;font-size:12.5px;line-height:1.6;margin:10px 0;">
         <strong>🕯️ GAME OVER — Dinasti Terputus Tanpa Pewaris</strong><br/>
-        Perjalanan ${Utils.escapeHtml(s.name)} berakhir pada umur ${s.age} tahun (Generasi ${s.generation || 1}) tanpa sebarang pewaris sah untuk menyambung legasi keluarga.
+        Perjalanan ${Utils.escapeHtml(fullDisplayName)} berakhir pada umur ${s.age} tahun (Generasi ${s.generation || 1}) tanpa sebarang pewaris sah untuk menyambung legasi keluarga.
         ${trustExt.extinguished ? `<br/>🏛️ <strong>Tabung Yayasan Keluarga Pupus:</strong> Seluruh aset dan dana bernilai <strong>${Utils.formatMoney(trustExt.lostValue, s.countryId, true)}</strong> dalam Yayasan telah terhapus bersama berakhirnya dinasti.` : ''}
       </div>
     ` : '';
@@ -4673,12 +4676,12 @@ window.Modals = {
     this.open({
       icon: '🕊️',
       title: 'Penghujung Perjalanan',
-      subtitle: `${s.name} • Gen ${s.generation || 1} (${s.year - s.age} – ${s.year})`,
+      subtitle: `${fullDisplayName} • Gen ${s.generation || 1} (${s.year - s.age} – ${s.year})`,
       locked: true,
       bodyHtml: `
         <div class="ribbon-hero">
           <div style="font-size:40px;line-height:1;">${ribbon.icon}</div>
-          <h3 style="margin:6px 0 2px;font-family:'Outfit',sans-serif;">${Utils.escapeHtml(s.name)}</h3>
+          <h3 style="margin:6px 0 2px;font-family:'Outfit',sans-serif;">${Utils.escapeHtml(fullDisplayName)}</h3>
           <div style="font-size:12.5px;opacity:0.85;">Meninggal dunia pada umur ${s.age} tahun di ${s.city}, ${c.name} ${c.flag}</div>
           <div class="ribbon-badge">🏆 Reben: ${ribbon.name}</div>
           <div style="font-size:12px;margin-top:8px;opacity:0.9;">${Utils.escapeHtml(ribbon.desc)}</div>
