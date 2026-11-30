@@ -959,6 +959,12 @@ window.Modals = {
           ` : ''}
         ` : ''}
 
+        ${rel.isRoyal ? `
+          <div style="margin:6px 0 4px;">
+            <span class="cat-badge" style="background:#fef3c7;color:#92400e;border:1px solid #f59e0b;">👑 Kerabat Diraja${rel.royalRank ? ` • ${Utils.escapeHtml(rel.royalRank)}` : ''}</span>
+          </div>
+        ` : ''}
+
         ${(isPartner && !s.married && window.Relationships && Relationships.getRingPrice) ? `
           <button class="action-item" id="btn-rel-buy-ring" ${inPrison ? 'disabled' : ''}>
             <span class="ai-icon">💍</span>
@@ -968,13 +974,13 @@ window.Modals = {
             </span>
             <span class="ai-right cost">${Utils.formatMoney(Relationships.getRingPrice(s), s.countryId)}</span>
           </button>
-          <button class="action-item rel-act-btn" data-act="elope" ${inPrison ? 'disabled' : ''}>
-            <span class="ai-icon">🏃</span>
+          <button class="action-item rel-act-btn ${rel.isRoyal ? 'act-done-card' : ''}" data-act="elope" ${(inPrison || rel.isRoyal) ? 'disabled' : ''}>
+            <span class="ai-icon">${rel.isRoyal ? '👑' : '🏃'}</span>
             <span class="ai-content">
-              <span class="ai-title">Kahwin Lompat</span>
-              <span class="ai-desc">Ajak berkahwin terus tanpa cincin atau majlis besar.</span>
+              <span class="ai-title">${rel.isRoyal ? 'Kahwin Lompat (Disekat)' : 'Kahwin Lompat'}</span>
+              <span class="ai-desc">${rel.isRoyal ? 'Protokol istana mewajibkan perkahwinan rasmi dengan cincin.' : 'Ajak berkahwin terus tanpa cincin atau majlis besar.'}</span>
             </span>
-            <span class="ai-right">Percuma</span>
+            <span class="ai-right">${rel.isRoyal ? 'Protokol' : 'Percuma'}</span>
           </button>
         ` : ''}
 

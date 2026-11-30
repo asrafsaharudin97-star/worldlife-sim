@@ -388,16 +388,13 @@ window.CharacterStatus = {
     const prefixes = [];
     const inPrison = Boolean(s.prison && s.prison.inPrison);
 
-    // 1. Gelaran Diraja / Darjah Kebesaran tertinggi (satu sahaja)
-    const isRoyal = false;
+    // 1. Gelaran Diraja Perkahwinan (had maksimum Putera/Puteri Raja) atau Darjah Kebesaran tertinggi
+    const isRoyalConsort = Boolean(s.marriedIntoRoyalty && s.royalConsortTitle);
     let topHonor = '';
-    if (!inPrison && false) {
-      const info = null;
-      if (info && info.rank && info.rank.prefix) {
-        topHonor = String(info.rank.prefix).trim();
-      }
+    if (!inPrison && isRoyalConsort) {
+      topHonor = String(s.royalConsortTitle).trim();
     }
-    if (!topHonor && !isRoyal && !inPrison && s.honors && s.honors.currentTitle) {
+    if (!topHonor && !inPrison && s.honors && s.honors.currentTitle) {
       topHonor = String(s.honors.currentTitle).trim();
     }
     if (topHonor) prefixes.push(topHonor);

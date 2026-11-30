@@ -611,6 +611,20 @@ window.Sim = {
       }
     }
 
+    // Elaun Kerabat Diraja tahunan (jika berkahwin masuk ke kerabat diraja & tidak di penjara)
+    if (s.marriedIntoRoyalty && s.married && !(s.prison && s.prison.inPrison)) {
+      const royalAllowance = Utils.usdToLocal(45000, s.countryId || 'MY');
+      if (royalAllowance > 0) {
+        s.money = Math.round((s.money || 0) + royalAllowance);
+        if (window.GameState && GameState.logCashFlow) {
+          GameState.logCashFlow(s, royalAllowance, 'Elaun Kerabat Diraja', 'Pendapatan');
+        }
+        GameState.addJournalEntry(
+          `👑 Anda menerima Elaun Kerabat Diraja tahunan sebanyak ${Utils.formatMoney(royalAllowance, s.countryId)}.`
+        );
+      }
+    }
+
     GameState.save();
     return {
       event,

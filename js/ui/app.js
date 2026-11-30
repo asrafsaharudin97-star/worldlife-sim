@@ -947,13 +947,13 @@ window.App = {
 
     const honorBadge = document.getElementById('honor-title-badge');
     if (honorBadge) {
-      const activeHonor = (s.honors && s.honors.currentTitle && !(s.prison && s.prison.inPrison))
-        ? s.honors.currentTitle
-        : null;
+      const inPris = Boolean(s.prison && s.prison.inPrison);
+      const royalTitle = (s.marriedIntoRoyalty && s.royalConsortTitle && !inPris) ? s.royalConsortTitle : null;
+      const activeHonor = royalTitle || ((s.honors && s.honors.currentTitle && !inPris) ? s.honors.currentTitle : null);
       if (activeHonor) {
-        const icon = activeHonor === 'Tun' ? '👑' : '🏅';
+        const icon = (royalTitle || activeHonor === 'Tun') ? '👑' : '🏅';
         honorBadge.textContent = `${icon} ${activeHonor}`;
-        honorBadge.title = `Gelaran Rasmi: ${activeHonor}`;
+        honorBadge.title = royalTitle ? `Gelaran Diraja: ${royalTitle}` : `Gelaran Rasmi: ${activeHonor}`;
         honorBadge.classList.remove('hidden');
       } else {
         honorBadge.textContent = '';

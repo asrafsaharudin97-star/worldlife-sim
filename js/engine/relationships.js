@@ -955,18 +955,36 @@ window.Relationships = {
     const compat = this.computeCompatibility(s);
     const roleLabel = (targetGender === 'female' ? 'Teman Wanita' : 'Teman Lelaki');
 
-    const playerIsRoyal = false;
+    const monarchyCountries = ['MY', 'GB', 'JP', 'TH', 'AE'];
+    let eliteCount = 0;
+    if (s.stats && (s.stats.looks || 0) >= 85) eliteCount += 1;
+    if (s.alignment && (s.alignment.fame || 0) >= 70) eliteCount += 1;
+    const nwLocal = (window.GameState && GameState.getNetWorth) ? GameState.getNetWorth() : (s.money || 0);
+    if (Utils.localToUsd(Math.max(s.money || 0, nwLocal), s.countryId || 'MY') >= 1000000) eliteCount += 1;
+    if (s.honors && s.honors.currentTitle) eliteCount += 1;
+
+    const canMeetRoyal = monarchyCountries.includes(s.countryId)
+      && (s.age || 0) >= 18
+      && !s.partnerId
+      && !s.married
+      && !(s.prison && s.prison.inPrison)
+      && eliteCount >= 1;
+    const royalChance = Utils.clamp(0.06 + ((eliteCount - 1) * 0.015), 0.06, 0.10);
+    const isRoyalCandidate = canMeetRoyal && Utils.chance(royalChance);
+
     const royalPrefix = targetGender === 'female' ? 'Puteri ' : 'Putera ';
-    const finalName = playerIsRoyal && !/^(Putera|Puteri)\s/i.test(name) ? (royalPrefix + name) : name;
-    const finalJob = playerIsRoyal ? (targetGender === 'female' ? 'Puteri Kerabat Diraja' : 'Putera Kerabat Diraja') : job;
+    const royalRank = targetGender === 'female' ? 'Puteri Raja' : 'Putera Raja';
+    const finalName = isRoyalCandidate && !/^(Putera|Puteri)\s/i.test(name) ? (royalPrefix + name) : name;
+    const finalJob = isRoyalCandidate ? (targetGender === 'female' ? 'Puteri Kerabat Diraja' : 'Putera Kerabat Diraja') : job;
     const partner = {
       id: 'rel_partner_' + Date.now(),
       name: finalName,
       role: roleLabel,
       category: 'partner',
       stage: 'dating',
-      origin: playerIsRoyal ? 'Majlis Istana Diraja' : 'Sesi Date',
-      isRoyal: playerIsRoyal,
+      origin: isRoyalCandidate ? 'Majlis Istana Diraja' : 'Sesi Date',
+      isRoyal: isRoyalCandidate,
+      royalRank: isRoyalCandidate ? royalRank : null,
       gender: targetGender,
       age,
       countryId: s.countryId,
@@ -1248,8 +1266,8 @@ window.Relationships = {
 
     // --- Lamar & Majlis Perkahwinan ---
     if (action === 'elope') {
-      if (false && !rel.isRoyal) {
-        return { ok: false, msg: 'Mengikut protokol istana, golongan diraja hanya dibenarkan berkahwin dengan kerabat diraja sahaja.' };
+      if (rel.isRoyal) {
+        return { ok: false, msg: 'Mengikut protokol istana, kerabat diraja tidak dibenarkan berkahwin lompat. Perkahwinan wajib melalui lamaran dan majlis rasmi dengan cincin.' };
       }
       if (s.age < 18) return { ok: false, msg: 'Perkahwinan hanya dibuka untuk umur 18 tahun ke atas.' };
       if (s.married) return { ok: false, msg: 'Anda sudah pun berkahwin.' };
@@ -1449,13 +1467,31 @@ window.Relationships = {
       rel.trust = Utils.clamp((rel.trust || 75) + 15);
       rel.unresolvedConflict = false;
       rel.familyApprovalPending = false;
-      GameState.adjustStats({ happiness: 24, adaptation: 12 });
-      GameState.addJournalEntry(
-        `💍 Anda selamat berkahwin dengan ${rel.name} dalam majlis perkahwinan indah di ${s.city}, ${c.name} ${c.flag}!${usePrenup ? ' (Perjanjian Pra-Perkahwinan / Prenup ditandatangani untuk melindungi aset sebelum kahwin).' : ''}`,
-        'romance'
-      );
+      if (rel.isRoyal) {
+        const consortTitle = (s.gender === 'male' || s.gender === 'M') ? 'Putera Raja' : 'Puteri Raja';
+        s.marriedIntoRoyalty = true;
+        s.royalConsortTitle = consortTitle;
+        if (window.WorldLifeAI && WorldLifeAI.triggerBreakingNewsAsync) {
+          WorldLifeAI.triggerBreakingNewsAsync(
+            s,
+            'royal_marriage',
+            `${s.name} melangsungkan perkahwinan diraja bersama ${rel.name} dan kini bergelar ${consortTitle}.`
+          );
+        }
+        GameState.adjustStats({ happiness: 28, adaptation: 12 });
+        GameState.addJournalEntry(
+          `👑💍 PERKAHWINAN DIRAJA: Anda selamat melangsungkan perkahwinan rasmi bersama ${rel.name} di ${s.city}, ${c.name} ${c.flag} dan dikurniakan gelaran ${consortTitle}!${usePrenup ? ' (Perjanjian Pra-Perkahwinan ditandatangani).' : ''}`,
+          'milestone'
+        );
+      } else {
+        GameState.adjustStats({ happiness: 24, adaptation: 12 });
+        GameState.addJournalEntry(
+          `💍 Anda selamat berkahwin dengan ${rel.name} dalam majlis perkahwinan indah di ${s.city}, ${c.name} ${c.flag}!${usePrenup ? ' (Perjanjian Pra-Perkahwinan / Prenup ditandatangani untuk melindungi aset sebelum kahwin).' : ''}`,
+          'romance'
+        );
+      }
       GameState.save();
-      return { ok: true, msg: `Tahniah! Selamat pengantin baru bersama ${rel.name}!` };
+      return { ok: true, msg: rel.isRoyal ? `Tahniah! Perkahwinan diraja bersama ${rel.name} selamat dimeterai!` : `Tahniah! Selamat pengantin baru bersama ${rel.name}!` };
     }
 
     // --- Percutian / Luangkan Masa Rumah Tangga ---
@@ -1735,6 +1771,10 @@ window.Relationships = {
       }
       s.partnerId = null;
       s.married = false;
+      if (wasMarried && s.marriedIntoRoyalty) {
+        s.marriedIntoRoyalty = false;
+        s.royalConsortTitle = null;
+      }
       s.maritalStatus = wasMarried ? 'Bercerai' : 'Bujang';
       s.relationships = (s.relationships || []).filter(r => r && r.id !== rel.id);
       if (wasMarried && s.money > 0) {
@@ -1762,6 +1802,10 @@ window.Relationships = {
     const wasMarried = Boolean(s.married);
     s.partnerId = null;
     s.married = false;
+    if (wasMarried && s.marriedIntoRoyalty) {
+      s.marriedIntoRoyalty = false;
+      s.royalConsortTitle = null;
+    }
     partner.category = 'ex';
     partner.role = wasMarried ? 'Bekas Pasangan (Cerai)' : 'Bekas Pasangan';
     partner.closeness = opts.keepZeroStats ? 0 : 5;
