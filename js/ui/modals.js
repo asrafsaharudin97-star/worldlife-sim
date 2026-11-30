@@ -916,20 +916,46 @@ window.Modals = {
           </button>
         ` : ''}
 
-        ${(['Anak Lelaki', 'Anak Perempuan', 'Son', 'Daughter', 'Anak (Dibuang)'].includes(rel.role)) ? `
+        ${(['Anak Lelaki', 'Anak Perempuan', 'Anak Angkat', 'Son', 'Daughter', 'Adopted Son', 'Adopted Daughter', 'Anak (Dibuang)'].includes(rel.role) || rel.disowned) ? `
           <div style="margin:6px 0 4px;">
             <span class="cat-badge ${rel.isAdopted ? '' : 'synergy'}" style="${rel.isAdopted ? 'background:#fef3c7;color:#92400e;' : ''}">${rel.isAdopted ? 'Anak Angkat' : 'Anak Kandung'}</span>
-            ${rel.disowned ? '<span class="cat-badge" style="background:#fee2e2;color:#991b1b;margin-left:4px;">Dibuang Keluarga</span>' : ''}
+            ${(rel.disowned || rel.role === 'Anak (Dibuang)') ? '<span class="cat-badge" style="background:#fee2e2;color:#991b1b;margin-left:4px;">Dibuang Keluarga</span>' : ''}
           </div>
           ${window.SecurityThreats ? `
-            <button class="action-item" id="btn-rel-disown-child" ${rel.disowned ? 'disabled' : ''}>
+            <button class="action-item" id="btn-rel-disown-child" ${(rel.disowned || rel.role === 'Anak (Dibuang)') ? 'disabled' : ''}>
               <span class="ai-icon">🚫</span>
               <span class="ai-content">
-                <span class="ai-title">${rel.disowned ? 'Dibuang Keluarga' : 'Buang Anak'}</span>
-                <span class="ai-desc">${rel.disowned ? 'Anak ini telah digugurkan hak warisan &amp; terputus hubungan.' : 'Gugurkan hak warisan/wasiat peribadi dan putuskan hubungan keluarga.'}</span>
+                <span class="ai-title">${(rel.disowned || rel.role === 'Anak (Dibuang)') ? 'Dibuang Keluarga' : 'Buang Anak'}</span>
+                <span class="ai-desc">${(rel.disowned || rel.role === 'Anak (Dibuang)') ? 'Anak ini telah digugurkan hak warisan &amp; terputus hubungan.' : 'Gugurkan hak warisan/wasiat peribadi dan putuskan hubungan keluarga.'}</span>
               </span>
-              <span class="ai-right cost">${rel.disowned ? 'Dibuang' : 'Putus'}</span>
+              <span class="ai-right cost">${(rel.disowned || rel.role === 'Anak (Dibuang)') ? 'Dibuang' : 'Putus'}</span>
             </button>
+            ${((rel.disowned || rel.role === 'Anak (Dibuang)') && rel.alive !== false) ? (() => {
+              const overAge = (rel.age || 0) > 30;
+              const triedThisYear = !overAge && rel.lastReconcileAttemptAge === s.age;
+              const disabled = overAge || triedThisYear;
+              const title = overAge
+                ? '🔒 Tidak Boleh Diambil Semula (Umur &gt; 30)'
+                : triedThisYear
+                  ? '✓ Sudah Dipujuk Tahun Ini'
+                  : '🤝 Pujuk &amp; Ambil Semula';
+              const desc = overAge
+                ? 'Had umur maksimum 30 tahun telah dilepasi.'
+                : triedThisYear
+                  ? 'Anda sudah cuba memujuk anak ini tahun ini. Cuba lagi tahun hadapan.'
+                  : 'Ajak anak ini kembali ke pangkuan keluarga (terhad sehingga umur 30 tahun — anak berhak menerima atau menolak).';
+              const right = overAge ? 'Terkunci' : triedThisYear ? 'Tahun Depan' : 'Pujuk';
+              return `
+                <button class="action-item ${disabled ? 'act-done-card' : ''}" id="btn-rel-reconcile-child" ${disabled ? 'disabled' : ''}>
+                  <span class="ai-icon">${overAge ? '🔒' : '🤝'}</span>
+                  <span class="ai-content">
+                    <span class="ai-title">${title}</span>
+                    <span class="ai-desc">${desc}</span>
+                  </span>
+                  <span class="ai-right ${disabled ? '' : 'free'}">${right}</span>
+                </button>
+              `;
+            })() : ''}
           ` : ''}
         ` : ''}
 
@@ -1053,6 +1079,15 @@ window.Modals = {
       App.renderAll();
       this.showRelDetail(rel.id);
     });
+    const reconcileBtn = document.getElementById('btn-rel-reconcile-child');
+    if (reconcileBtn && window.SecurityThreats && SecurityThreats.reconcileDisownedChild) {
+      reconcileBtn.addEventListener('click', () => {
+        const r = SecurityThreats.reconcileDisownedChild(s, rel.id);
+        App.toast(r.message || r.msg, r.ok && r.accepted ? 'success' : (r.ok ? 'warning' : 'error'));
+        App.renderAll();
+        this.showRelDetail(rel.id);
+      });
+    }
 
     document.querySelectorAll('.rel-act-btn').forEach(btn => {
       btn.addEventListener('click', () => {

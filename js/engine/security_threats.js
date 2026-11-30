@@ -102,21 +102,27 @@ window.SecurityThreats = {
   },
 
   reconcileDisownedChild(s, relId) {
-    if (!s) return { ok: false, msg: 'Keadaan watak tidak sah.' };
+    if (!s) return { ok: false, msg: 'Keadaan watak tidak sah.', message: 'Keadaan watak tidak sah.' };
     this.ensureFields(s);
     const rel = (s.relationships || []).find(r => r && r.id === relId && r.alive !== false);
-    if (!rel) return { ok: false, msg: 'Profil anak tidak ditemui.' };
+    if (!rel) return { ok: false, msg: 'Profil anak tidak ditemui.', message: 'Profil anak tidak ditemui.' };
     if (!rel.disowned && rel.role !== 'Anak (Dibuang)') {
-      return { ok: false, msg: `${rel.name} sudah berada dalam senarai keluarga anda.` };
+      const m = `${rel.name} sudah berada dalam senarai keluarga anda.`;
+      return { ok: false, msg: m, message: m };
+    }
+    if ((rel.age || 0) > 30) {
+      const m = 'Tempoh untuk mengambil semula anak ini telah berakhir kerana umurnya melebihi 30 tahun.';
+      return { ok: false, msg: m, message: m };
     }
     if (rel.lastReconcileAttemptAge === s.age) {
-      return { ok: false, msg: 'Anda sudah cuba memujuk anak ini tahun ini. Beri masa dan cuba lagi tahun hadapan.' };
+      const m = 'Anda sudah cuba memujuk anak ini tahun ini. Beri masa dan cuba lagi tahun hadapan.';
+      return { ok: false, msg: m, message: m };
     }
 
     rel.lastReconcileAttemptAge = s.age;
     const yearsApart = typeof rel.disownedAtAge === 'number' ? Math.max(0, s.age - rel.disownedAtAge) : 1;
-    const baseChance = 0.38 + Math.min(0.18, yearsApart * 0.03) + (((rel.closeness || 0) + (rel.trust || 0)) / 1000);
-    const acceptChance = Utils.clamp(baseChance, 0.15, 0.75);
+    const baseChance = 0.40 + Math.min(0.15, yearsApart * 0.03) + (((rel.closeness || 0) + (rel.trust || 0)) / 1000);
+    const acceptChance = Utils.clamp(baseChance, 0.20, 0.70);
 
     if (Utils.chance(acceptChance)) {
       rel.disowned = false;
@@ -140,25 +146,19 @@ window.SecurityThreats = {
         'milestone'
       );
       GameState.save();
-      return {
-        ok: true,
-        accepted: true,
-        msg: `${rel.name} sudi kembali ke pangkuan keluarga! Hak warisannya turut dipulihkan.`
-      };
+      const m = `${rel.name} akhirnya sudi menerima pelawaan anda untuk kembali ke pangkuan keluarga!`;
+      return { ok: true, accepted: true, msg: m, message: m };
     }
 
     GameState.adjustStats({ happiness: -4 });
     if (window.KarmaEndings) KarmaEndings.adjustAlignment({ stress: 6 });
     GameState.addJournalEntry(
-      `💔 ${rel.name} menolak pelawaan anda. Luka lama masih belum sembuh dan dia enggan kembali buat masa ini.`,
+      `💔 ${rel.name} menolak pelawaan anda. Luka lama masih mendalam dan dia enggan kembali buat masa ini.`,
       'warning'
     );
     GameState.save();
-    return {
-      ok: true,
-      accepted: false,
-      msg: `${rel.name} menolak pelawaan anda buat masa ini. Cuba lagi tahun hadapan.`
-    };
+    const m = `${rel.name} menolak pelawaan anda. Luka lama masih mendalam dan dia enggan kembali buat masa ini.`;
+    return { ok: true, accepted: false, msg: m, message: m };
   },
 
   hireBodyguard(s, years = 3) {
