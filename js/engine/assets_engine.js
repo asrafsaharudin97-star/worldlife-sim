@@ -1515,7 +1515,9 @@ window.AssetsEngine = {
 
   getCollectibleMaintainCost(s, col) {
     const val = Math.max(0, Number(col && (col.value || col.purchasePrice)) || 0);
-    return Math.max(Math.max(1, Utils.usdToLocal(100, (s && s.countryId) || 'MY')), Math.round(val * 0.03));
+    const curCond = (col && typeof col.condition === 'number') ? Utils.clamp(col.condition, 0, 100) : 100;
+    const damageFactor = Math.max(0.05, (100 - curCond) / 100);
+    return Math.max(Math.max(1, Utils.usdToLocal(80, (s && s.countryId) || 'MY')), Math.round(val * 0.08 * damageFactor));
   },
 
   maintainCollectible(uid, source = 'personal') {
@@ -1571,6 +1573,12 @@ window.AssetsEngine = {
     if (!s || !col) return;
     const curVal = Math.max(0, Math.round(col.value || 0));
     if (curVal <= 0) return;
+    const cond = typeof col.condition === 'number' ? col.condition : 100;
+    if (cond < 70) {
+      const dropRate = Utils.clamp((70 - cond) / 600, 0.01, 0.08);
+      col.value = Math.max(1, Math.round(curVal * (1 - dropRate)));
+      return;
+    }
     const tmpl = (window.AssetsData && Array.isArray(AssetsData.COLLECTIBLES))
       ? AssetsData.COLLECTIBLES.find(x => x.id === col.id)
       : null;
@@ -1859,6 +1867,14 @@ window.AssetsEngine = {
     // 4) Kemas kini Koleksi & Pusaka Keluarga (had kenaikan 1%–4%/thn + siling 10x + royalti pameran)
     let personalDisplayedCount = 0;
     for (const col of s.assets.collectibles) {
+      const curCond = typeof col.condition === 'number' ? col.condition : 100;
+      col.condition = Utils.clamp(curCond - Utils.randInt(4, 9), 10, 100);
+      if (col.condition <= 40) {
+        GameState.addJournalEntry(
+          `⚠️ Keadaan koleksi peribadi anda (${col.name}) merosot ke tahap kritikal (${col.condition}%) dan memerlukan penyelenggaraan segera!`,
+          'warning'
+        );
+      }
       this.applyCollectibleYearlyAppreciation(s, col);
       if (col.isDisplayed) {
         const fin = this.getCollectibleDisplayFinances(s, col);

@@ -1896,6 +1896,14 @@ window.LegalInheritanceEngine = {
     for (const a of ft.assets) {
       if (!a) continue;
       if (a.trustAssetType === 'collectible') {
+        const curCond = typeof a.condition === 'number' ? a.condition : 100;
+        a.condition = Utils.clamp(curCond - Utils.randInt(3, 7), 10, 100);
+        if (a.condition <= 40) {
+          GameState.addJournalEntry(
+            `⚠️ Keadaan koleksi Yayasan (${a.name}) merosot ke tahap kritikal (${a.condition}%) dan memerlukan penyelenggaraan segera!`,
+            'warning'
+          );
+        }
         if (window.AssetsEngine && AssetsEngine.applyCollectibleYearlyAppreciation) {
           AssetsEngine.applyCollectibleYearlyAppreciation(s, a);
         }

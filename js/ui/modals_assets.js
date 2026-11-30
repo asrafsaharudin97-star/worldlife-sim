@@ -254,6 +254,8 @@ window.AssetModals = {
       s.assets.collectibles.forEach(col => {
         const fin = AssetsEngine.getCollectibleDisplayFinances(s, col);
         const colCond = typeof col.condition === 'number' ? Utils.clamp(Math.round(col.condition), 0, 100) : 100;
+        const colCondColor = colCond >= 80 ? '#16a34a' : colCond >= 50 ? '#d97706' : '#dc2626';
+        const colCondLabel = colCond >= 100 ? 'Sempurna' : colCond >= 80 ? 'Baik' : colCond >= 50 ? 'Perlu Perhatian' : 'Merosot Teruk — Nilai Terjejas';
         const estMaint = (AssetsEngine.getCollectibleMaintainCost)
           ? AssetsEngine.getCollectibleMaintainCost(s, col)
           : Math.max(Math.max(1, Utils.usdToLocal(100, s.countryId || 'MY')), Math.round((col.value || col.purchasePrice || 0) * 0.03));
@@ -267,7 +269,7 @@ window.AssetModals = {
               <strong style="color:#16a34a;">${Utils.formatMoney(col.value, s.countryId, true)}</strong>
             </div>
             <div style="font-size:11px;color:#475569;margin-bottom:6px;">
-              Keadaan: <strong>${colCond}%</strong> • ${col.isDisplayed
+              Keadaan: <strong style="color:${colCondColor};">${colCond}% (${colCondLabel})</strong> • ${col.isDisplayed
                 ? `🏛️ Dipamerkan di Galeri • Royalti Bersih: <strong style="color:#16a34a;">+${Utils.formatMoney(fin.netRoyalty, s.countryId, true)}/thn</strong>`
                 : `📦 Disimpan dalam peti`}
             </div>
