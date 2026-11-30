@@ -626,6 +626,45 @@ window.EduCareerEngine = {
     return 'Pengajian Semasa';
   },
 
+  getScholarshipBreachPenalty(s) {
+    const st = s && s.education && s.education.activeStudy;
+    if (!st) return { hasPenalty: false, amount: 0, funding: null, programLabel: '' };
+    const isScholarship = ['scholarship', 'scholarship_partial', 'scholarship_partial_loan'].includes(st.funding);
+    if (!isScholarship) return { hasPenalty: false, amount: 0, funding: st.funding || null, programLabel: '' };
+    const totalYears = Math.max(1, Number(st.totalYears) || 1);
+    const annualTuition = Math.max(0, Number(st.annualTuition) || 0);
+    const amount = Math.max(0, Math.round(annualTuition * totalYears));
+    return {
+      hasPenalty: amount > 0,
+      amount,
+      funding: st.funding,
+      programLabel: st.institution || this.getActiveStudyLabel(s)
+    };
+  },
+
+  payScholarshipDebt(s, amount = null) {
+    if (!s) return { ok: false, msg: 'Keadaan watak tidak sah.' };
+    const debt = Math.max(0, Math.round(s.scholarshipDebt || 0));
+    if (debt <= 0) return { ok: false, msg: 'Tiada baki hutang ganti rugi biasiswa.' };
+    const cash = Math.max(0, Math.round(s.money || 0));
+    if (cash <= 0) return { ok: false, msg: 'Baki tunai anda tidak mencukupi untuk membuat bayaran.' };
+    const req = amount === null ? debt : Math.max(0, Math.round(Number(amount) || 0));
+    const paid = Math.min(debt, cash, req > 0 ? req : debt);
+    if (paid <= 0) return { ok: false, msg: 'Jumlah bayaran tidak sah.' };
+    s.money -= paid;
+    s.scholarshipDebt = Math.max(0, debt - paid);
+    if (window.GameState && GameState.logCashFlow) {
+      GameState.logCashFlow(s, -paid, 'Bayaran Hutang Ganti Rugi Biasiswa', 'keluarga');
+    }
+    const fmt = (v) => Utils.formatMoney(v, s.countryId);
+    GameState.addJournalEntry(
+      `🎓 Anda membayar ${fmt(paid)} bagi hutang ganti rugi biasiswa (0% faedah). Baki hutang: ${fmt(s.scholarshipDebt)}.`,
+      'milestone'
+    );
+    GameState.save();
+    return { ok: true, paid, remaining: s.scholarshipDebt, msg: `Berjaya membayar ${fmt(paid)}! Baki hutang biasiswa: ${fmt(s.scholarshipDebt)}.` };
+  },
+
   dropOutOfStudy() {
     const s = GameState.current;
     if (!s) return { ok: false, msg: 'Tiada permainan aktif.' };
@@ -637,6 +676,30 @@ window.EduCareerEngine = {
     const ed = s.education;
     const wasSecondary = ed.stage === 'secondary' && !ed.activeStudy;
     const courseLabel = this.getActiveStudyLabel(s);
+    const breach = this.getScholarshipBreachPenalty(s);
+
+    // Ganti rugi biasiswa penuh (100% kos penuh program) jika berhenti di bawah biasiswa penuh atau separuh
+    let breachNote = '';
+    if (breach.hasPenalty && breach.amount > 0) {
+      const cashAvail = Math.max(0, Math.round(s.money || 0));
+      const paidCash = Math.min(cashAvail, breach.amount);
+      const addedDebt = Math.max(0, breach.amount - paidCash);
+      if (paidCash > 0) {
+        s.money -= paidCash;
+        if (window.GameState && GameState.logCashFlow) {
+          GameState.logCashFlow(s, -paidCash, 'Ganti Rugi Biasiswa (Berhenti Belajar)', 'keluarga');
+        }
+      }
+      if (addedDebt > 0) {
+        s.scholarshipDebt = Math.max(0, Math.round(s.scholarshipDebt || 0)) + addedDebt;
+      }
+      const fmt = (v) => Utils.formatMoney(v, s.countryId);
+      breachNote = ` Ganti rugi biasiswa penuh sebanyak ${fmt(breach.amount)} dikenakan (dibayar tunai: ${fmt(paidCash)}${addedDebt > 0 ? `, baki masuk hutang tanpa faedah 0%: ${fmt(addedDebt)}` : ''}).`;
+      GameState.addJournalEntry(
+        `📜 Pelanggaran Kontrak Biasiswa (${courseLabel}): Anda dikenakan ganti rugi biasiswa penuh ${fmt(breach.amount)} — dibayar tunai ${fmt(paidCash)}${addedDebt > 0 ? ` dan baki ${fmt(addedDebt)} direkodkan sebagai hutang tanpa faedah (0%)` : ''}.`,
+        'warning'
+      );
+    }
 
     // Kosongkan status pengajian aktif & hentikan yuran tahunan
     ed.isStudying = false;
@@ -2055,6 +2118,7 @@ window.EduCareerEngine = {
     const gratuity = Math.round(finalSalary * Math.min(1.5, totalYrs * 0.04));
     const totalLumpSum = epfLumpSum + gratuity;
     s.money = Math.round((s.money || 0) + totalLumpSum);
+    if (totalLumpSum > 0 && window.GameState && GameState.logCashFlow) GameState.logCashFlow(s, totalLumpSum, 'Ganjaran Persaraan (Lump Sum)', 'lain');
     s.retirementFund = 0;
 
     // 2. Pencen Tahunan Berulang (wajib pada umur >= 60 atau >= 55 & >= 15 thn bekerja)

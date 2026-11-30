@@ -1028,6 +1028,10 @@ window.CareerModals = {
     const isSec = s.education && s.education.stage === 'secondary' && !s.education.activeStudy;
     const courseLabel = EduCareerEngine.getActiveStudyLabel(s);
     const lvlInfo = EducationData.LEVEL_INFO[s.education.educationLevel] || EducationData.LEVEL_INFO.none;
+    const breach = (window.EduCareerEngine && EduCareerEngine.getScholarshipBreachPenalty)
+      ? EduCareerEngine.getScholarshipBreachPenalty(s)
+      : { hasPenalty: false, amount: 0 };
+    const breachAmtStr = breach.hasPenalty ? Utils.formatMoney(breach.amount, s.countryId) : '';
 
     Modals.open({
       icon: '🚪',
@@ -1037,9 +1041,16 @@ window.CareerModals = {
         <div class="info-banner" style="background:#fef2f2;border-color:#fca5a5;color:#7f1d1d;line-height:1.58;">
           <strong>⚠️ AMARAN SEBELUM ${isSec ? 'BERHENTI SEKOLAH' : 'BERHENTI BELAJAR'}</strong><br/>
           • Pengajian semasa anda (<strong>${Utils.escapeHtml(courseLabel)}</strong>) akan ditamatkan <strong>tanpa sebarang sijil atau ijazah</strong> — kelayakan tertinggi anda kekal pada tahap terakhir yang tamat (<strong>${lvlInfo.icon} ${Utils.escapeHtml(lvlInfo.label)}</strong>).<br/>
-          ${isSec ? '• Status pelajar akan ditamatkan serta-merta dan kad sekolah akan dikeluarkan.' : '• <strong>Yuran atau pinjaman pengajian yang telah dibayar tidak akan dipulangkan.</strong><br/>• Yuran tahunan akan dihentikan serta-merta, stres berkurang (-15% hingga -25%), dan anda boleh terus memohon pekerjaan sepenuh masa (atau mendaftar semula pengajian pada masa hadapan).'}
-          ${s.age < 23 ? '<br/>• Ibu bapa mungkin kecewa dengan keputusan ini (-10% hingga -20% Hubungan).' : ''}
+          ${isSec ? '• Status pelajar akan ditamatkan serta-merta dan kad sekolah akan dikeluarkan.' : '• <strong>Yuran atau pinjaman pengajian yang telah dibayar tidak akan dipulangkan.</strong><br/>• Yuran tahunan akan dihentikan serta-merta, stres berkurang, dan anda boleh terus memohon pekerjaan sepenuh masa (atau mendaftar semula pengajian pada masa hadapan).'}
+          ${s.age < 23 ? '<br/>• Ibu bapa mungkin kecewa dengan keputusan ini.' : ''}
         </div>
+        ${breach.hasPenalty ? `
+          <div class="info-banner" style="background:#fffbeb;border-color:#f59e0b;color:#92400e;line-height:1.55;margin-top:8px;">
+            <strong>🎓 AMARAN GANTI RUGI BIASISWA PENUH</strong><br/>
+            • Anda sedang belajar di bawah tajaan biasiswa. Berhenti belajar akan mengenakan <strong>Ganti Rugi Biasiswa Penuh sebanyak ${breachAmtStr}</strong> (100% kos penuh program, walaupun mengambil separuh biasiswa).<br/>
+            • Jika baki tunai anda tidak mencukupi, baki yang belum dibayar akan direkodkan sebagai <strong>Hutang Ganti Rugi Biasiswa (0% Faedah — tiada caj peningkatan tahunan)</strong>.
+          </div>
+        ` : ''}
         <div class="action-list">
           <button type="button" class="action-item" id="btn-confirm-dropout" style="border-color:#ef4444;">
             <span class="ai-icon">🚪</span>

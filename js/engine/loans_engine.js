@@ -130,6 +130,7 @@ window.LoansEngine = {
     const c = Utils.getCountry(s.countryId);
     const lenderName = `Bank Nasional ${c.name}`;
     s.money += offer.principal;
+    if (offer.principal > 0 && window.GameState && GameState.logCashFlow) GameState.logCashFlow(s, offer.principal, `Pinjaman Diterima: ${offer.title || 'Pinjaman'}`, 'lain');
     s.loans.push({
       id: 'bank_' + Date.now() + '_' + Utils.randInt(10, 99),
       lenderType: 'bank',
@@ -166,6 +167,7 @@ window.LoansEngine = {
     const names = ['Ah Long Naga Merah', 'Ceti Harimau Malam', 'Kumpulan Wang Segera 99', 'Sindiket Ah Long Utara'];
     const lenderName = Utils.pick(names);
     s.money += offer.principal;
+    if (offer.principal > 0 && window.GameState && GameState.logCashFlow) GameState.logCashFlow(s, offer.principal, `Pinjaman Diterima: ${offer.title || 'Pinjaman'}`, 'lain');
     s.loans.push({
       id: 'al_' + Date.now() + '_' + Utils.randInt(10, 99),
       lenderType: 'ahlong',
@@ -200,6 +202,7 @@ window.LoansEngine = {
     }
 
     s.money -= due;
+    if (due > 0 && window.GameState && GameState.logCashFlow) GameState.logCashFlow(s, -due, `Ansuran Pinjaman: ${(loan && loan.title) || 'Pinjaman'}`, 'lain');
     loan.balance = Math.max(0, Math.round(loan.balance - due));
     loan.paidThisYear = true;
     loan.missedPayments = 0;
@@ -233,6 +236,7 @@ window.LoansEngine = {
     }
 
     s.money -= amt;
+    if (amt > 0 && window.GameState && GameState.logCashFlow) GameState.logCashFlow(s, -amt, `Pelunasan Penuh Pinjaman: ${(loan && loan.title) || 'Pinjaman'}`, 'lain');
     s.loans.splice(idx, 1);
     if (loan.lenderType === 'bank') {
       s.creditScore = Utils.clamp(s.creditScore + 35, 300, 850);
@@ -261,6 +265,7 @@ window.LoansEngine = {
           const due = Math.min(loan.balance, loan.yearlyDue);
           if (!inPrison && s.money >= due) {
             s.money -= due;
+    if (due > 0 && window.GameState && GameState.logCashFlow) GameState.logCashFlow(s, -due, `Ansuran Pinjaman: ${(loan && loan.title) || 'Pinjaman'}`, 'lain');
             loan.balance = Math.max(0, Math.round(loan.balance - due));
             loan.missedPayments = 0;
             s.creditScore = Utils.clamp(s.creditScore + 12, 300, 850);
@@ -288,7 +293,7 @@ window.LoansEngine = {
                 GameState.addJournalEntry(`🚨 SITAAN ASET BANK: Hartanah anda (${seized.name}) dilelong oleh pihak bank akibat tunggakan hutang!`, 'warning');
               } else {
                 const garnish = Math.min(Math.max(0, s.money), Math.round(loan.yearlyDue * 0.5));
-                if (garnish > 0) s.money -= garnish;
+                if (garnish > 0) { s.money -= garnish; if (window.GameState && GameState.logCashFlow) GameState.logCashFlow(s, -garnish, 'Potongan Gaji (Tunggakan Pinjaman)', 'lain'); }
                 if (window.KarmaEndings) KarmaEndings.adjustAlignment({ stress: 15 });
                 GameState.addJournalEntry(`⚖️ TINDAKAN UNDANG-UNDANG BANK: Nama anda disenarai hitam dan akaun anda dikenakan tindakan pemotongan paksa.`, 'warning');
               }
@@ -352,6 +357,7 @@ window.LoansEngine = {
                   action: () => {
                     if (s.money >= halfAmt) {
                       s.money -= halfAmt;
+            if (halfAmt > 0 && window.GameState && GameState.logCashFlow) GameState.logCashFlow(s, -halfAmt, 'Bayaran Separuh Pinjaman Ah Long', 'lain');
                       loan.balance = Math.max(0, loan.balance - halfAmt);
                       loan.missedPayments = 1;
                       return `Anda menyerahkan ${Utils.formatMoney(halfAmt, s.countryId)} kepada konco ${loan.lenderName} untuk meredakan keadaan buat sementara waktu.`;

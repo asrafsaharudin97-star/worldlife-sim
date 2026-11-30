@@ -1174,6 +1174,7 @@ window.Sim = {
       });
       s.assets.properties = [];
       s.money = (s.money || 0) + liquidated;
+      if (liquidated > 0 && window.GameState && GameState.logCashFlow) GameState.logCashFlow(s, liquidated, 'Pencairan Aset (Deportasi)', 'aset');
     }
 
     if (fromId !== toId) {
@@ -1232,6 +1233,7 @@ window.Sim = {
       const fineLocal = Math.max(1, Math.round(fee * 5.5));
       const paid = Math.max(0, Math.min(Math.max(0, s.money || 0), fineLocal));
       s.money = (s.money || 0) - paid;
+      if (paid > 0 && window.GameState && GameState.logCashFlow) GameState.logCashFlow(s, -paid, 'Denda / Kos Imigresen', 'cukai');
       const unpaid = Math.max(0, fineLocal - paid);
       if (unpaid > 0) {
         this.addImmigrationFineDebt(s, unpaid, c.name, 'Denda PR Tamat Tempoh');
@@ -2958,6 +2960,7 @@ window.Sim = {
     s.assets.vehicles = [];
     s.assets.properties = [];
     s.money += liquidated;
+      if (liquidated > 0 && window.GameState && GameState.logCashFlow) GameState.logCashFlow(s, liquidated, 'Pencairan Aset (Hijrah Negara)', 'aset');
 
     const oldMoneyFormatted = Utils.formatMoney(s.money, fromC.id);
     s.money = Utils.convertMoney(s.money, fromC.id, toC.id);
@@ -3430,6 +3433,7 @@ window.Sim = {
     const s = GameState.current;
     if (s.money < item.price) return { ok: false, msg: `Wang tidak cukup! Perlukan ${Utils.formatMoney(item.price, s.countryId)}.` };
     s.money -= item.price;
+    if (item.price > 0 && window.GameState && GameState.logCashFlow) GameState.logCashFlow(s, -item.price, `Pembelian Aset: ${item.name}`, 'aset');
     const owned = {
       uid: category + '_' + Date.now(),
       id: item.id,
@@ -3455,6 +3459,7 @@ window.Sim = {
     if (idx === -1) return { ok: false, msg: 'Aset tidak ditemui.' };
     const [asset] = s.assets[category].splice(idx, 1);
     s.money += asset.value;
+    if (asset.value > 0 && window.GameState && GameState.logCashFlow) GameState.logCashFlow(s, asset.value, `Jualan Aset: ${asset.name}`, 'aset');
     GameState.addJournalEntry(`💵 Menjual ${asset.name} pada harga ${Utils.formatMoney(asset.value, s.countryId)}.`);
     GameState.save();
     return { ok: true, msg: `Dijual dengan harga ${Utils.formatMoney(asset.value, s.countryId)}!` };
@@ -3594,6 +3599,7 @@ window.Sim = {
       if (def.lootUsd && def.lootUsd[1] > 0) {
         loot = Utils.usdToLocal(Utils.randInt(def.lootUsd[0], def.lootUsd[1]), s.countryId);
         s.money += loot;
+      if (loot > 0 && window.GameState && GameState.logCashFlow) GameState.logCashFlow(s, loot, 'Hasil Aktiviti Gelap / Jenayah', 'lain');
       }
       s.crimesCommitted = (s.crimesCommitted || 0) + 1;
       s.criminalRep = Math.min(100, (s.criminalRep || 0) + def.rep);
@@ -3902,6 +3908,7 @@ window.Sim = {
       const fineUsd = Utils.randInt(def.fineUsd[0], def.fineUsd[1]);
       const fine = Utils.usdToLocal(fineUsd, s.countryId);
       s.money -= fine;
+      if (fine > 0 && window.GameState && GameState.logCashFlow) GameState.logCashFlow(s, -fine, 'Denda Jenayah', 'guaman');
       s.criminalRecord = (s.criminalRecord || 0) + 1;
       GameState.adjustStats({ happiness: -16, health: -4 });
       if (window.KarmaEndings) {
@@ -3946,6 +3953,7 @@ window.Sim = {
       const lootUsd = Utils.randInt(def.lootUsd[0], def.lootUsd[1]);
       const loot = Utils.usdToLocal(lootUsd, s.countryId);
       s.money += loot;
+      if (loot > 0 && window.GameState && GameState.logCashFlow) GameState.logCashFlow(s, loot, 'Hasil Aktiviti Gelap / Jenayah', 'lain');
       s.crimesCommitted = (s.crimesCommitted || 0) + 1;
       s.criminalRep = Math.min(100, (s.criminalRep || 0) + def.rep);
       GameState.adjustStats({ happiness: 6 });
@@ -4009,6 +4017,7 @@ window.Sim = {
     if (amount <= 0) return { ok: false, msg: 'Jumlah terlalu kecil untuk dilaburkan.' };
     const inv = window.COUNTRY_INVESTMENTS[s.countryId];
     s.money -= amount;
+    if (amount > 0 && window.GameState && GameState.logCashFlow) GameState.logCashFlow(s, -amount, 'Pelaburan Tunai', 'aset');
     s.investments = (s.investments || 0) + amount;
     GameState.addJournalEntry(`📈 Melabur ${Utils.formatMoney(amount, s.countryId)} ke dalam ${inv.name}.`);
     GameState.save();
@@ -4020,6 +4029,7 @@ window.Sim = {
     if (!s.investments || s.investments <= 0) return { ok: false, msg: 'Tiada pelaburan untuk dikeluarkan.' };
     const amt = s.investments;
     s.money += amt;
+    if (amt > 0 && window.GameState && GameState.logCashFlow) GameState.logCashFlow(s, amt, 'Pengeluaran Pelaburan', 'aset');
     s.investments = 0;
     GameState.addJournalEntry(`💵 Mengeluarkan ${Utils.formatMoney(amt, s.countryId)} daripada portfolio pelaburan.`);
     GameState.save();
@@ -4047,7 +4057,7 @@ window.Sim = {
     if (charityCost > 0 && s.money < charityCost) {
       return { ok: false, msg: `Wang tidak mencukupi! Perlukan ${Utils.formatMoney(charityCost, s.countryId)}.` };
     }
-    if (charityCost > 0) s.money -= charityCost;
+    if (charityCost > 0) { s.money -= charityCost; if (window.GameState && GameState.logCashFlow) GameState.logCashFlow(s, -charityCost, 'Derma Komuniti', 'gaya_hidup'); }
     s.yearlyActions.communityCharity = true;
     GameState.adjustStats({ happiness: 10, health: 3, smarts: 2 });
     if (window.KarmaEndings) KarmaEndings.adjustAlignment({ karma: 8, stress: -5 });

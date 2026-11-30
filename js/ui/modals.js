@@ -2273,6 +2273,74 @@ window.Modals = {
     if (backBtn) backBtn.addEventListener('click', () => { if (typeof onBack === 'function') onBack(); else this.showRelationships(); });
   },
 
+  showTrustCashFlowModal(filter = 'all', onBack = null) {
+    const s = GameState.current;
+    if (!s || !window.LegalInheritanceEngine) return;
+    LegalInheritanceEngine.ensureFamilyTrust(s);
+    const ft = s.familyTrust;
+    const fmt = (v) => Utils.formatMoney(v, s.countryId);
+    const tcf = LegalInheritanceEngine.getTrustCashFlowSummary
+      ? LegalInheritanceEngine.getTrustCashFlowSummary(s)
+      : { yearlyInflow: 0, yearlyOutflow: 0, netCashFlow: 0 };
+    const tCatLabels = {
+      suntikan: 'Suntikan Dana',
+      pengeluaran: 'Pengeluaran & Pembubaran',
+      jualan: 'Jualan Aset / Pelaburan',
+      pendapatan: 'Pendapatan Yayasan',
+      pengurusan: 'Pengurusan & Proksi',
+      penyelenggaraan: 'Penyelenggaraan Aset',
+      denda: 'Denda & Sitaan',
+      yayasan: 'Transaksi Yayasan'
+    };
+    const logs = Array.isArray(ft.cashFlowLog) ? ft.cashFlowLog : [];
+    const filtered = filter === 'in' ? logs.filter(x => x && x.type === 'in')
+      : filter === 'out' ? logs.filter(x => x && x.type === 'out')
+      : logs;
+
+    this.open({
+      icon: '📒',
+      title: 'Penyata Aliran Tunai Yayasan',
+      subtitle: `Baki Tunai Yayasan: ${fmt(ft.balance || 0)} • Tahun ${s.year || 2026}`,
+      bodyHtml: `
+        <div class="info-banner highlight" style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;font-size:12px;">
+          <span>Masuk (+): <strong style="color:var(--green);">+${fmt(tcf.yearlyInflow || 0)}</strong></span>
+          <span>Keluar (-): <strong style="color:var(--red);">-${fmt(tcf.yearlyOutflow || 0)}</strong></span>
+          <span>Bersih: <strong style="color:${(tcf.netCashFlow || 0) >= 0 ? 'var(--green)' : 'var(--red)'};">${(tcf.netCashFlow || 0) >= 0 ? '+' : '-'}${fmt(Math.abs(tcf.netCashFlow || 0))}</strong></span>
+        </div>
+        <div class="tab-pills" style="margin:10px 0;">
+          <button type="button" class="tab-pill tcf-filter-btn ${filter === 'all' ? 'active' : ''}" data-tcf-filter="all">Semua (${logs.length})</button>
+          <button type="button" class="tab-pill tcf-filter-btn ${filter === 'in' ? 'active' : ''}" data-tcf-filter="in">Masuk (+)</button>
+          <button type="button" class="tab-pill tcf-filter-btn ${filter === 'out' ? 'active' : ''}" data-tcf-filter="out">Keluar (-)</button>
+        </div>
+        ${filtered.length === 0 ? `
+          <div class="info-banner" style="font-size:12px;color:var(--text-muted);">Tiada rekod aliran tunai Yayasan untuk tapisan ini.</div>
+        ` : `
+          <div style="display:flex;flex-direction:column;gap:6px;max-height:360px;overflow-y:auto;">
+            ${filtered.map(tr => `
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;background:var(--bg-card);border:1px solid var(--border-subtle);border-radius:8px;font-size:12px;">
+                <div style="min-width:0;">
+                  <div style="font-weight:700;color:var(--text-main);">${Utils.escapeHtml(tr.label || 'Transaksi Yayasan')}</div>
+                  <div style="font-size:10.5px;color:var(--text-muted);">${Utils.escapeHtml(tCatLabels[tr.category] || 'Transaksi Yayasan')} • Tahun ${tr.year || s.year} (Umur ${tr.age ?? s.age})</div>
+                </div>
+                <div style="text-align:right;white-space:nowrap;">
+                  <div style="font-weight:700;color:${tr.type === 'in' ? 'var(--green)' : 'var(--red)'};">${tr.type === 'in' ? '+' : '-'}${fmt(tr.amount || 0)}</div>
+                  <div style="font-size:10px;color:var(--text-muted);">Baki: ${fmt(tr.balanceAfter || 0)}</div>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        `}
+        <button type="button" class="secondary-btn" id="btn-tcf-back" style="width:100%;margin-top:10px;">← Kembali ke Yayasan</button>
+      `
+    });
+
+    document.querySelectorAll('.tcf-filter-btn').forEach(btn => {
+      btn.addEventListener('click', () => this.showTrustCashFlowModal(btn.dataset.tcfFilter, onBack));
+    });
+    const backBtn = document.getElementById('btn-tcf-back');
+    if (backBtn) backBtn.addEventListener('click', () => this.showWasiatModal(onBack));
+  },
+
   showWasiatModal(onBack = null) {
     const s = GameState.current;
     if (!s || !window.LegalInheritanceEngine) return;
@@ -2390,6 +2458,7 @@ window.Modals = {
               </div>
               <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">
                 <button type="button" class="btn-sm secondary" id="btn-open-relocate-domicile" style="font-size:11px;padding:4px 10px;" ${hasArrears ? 'disabled' : ''}>${hasArrears ? '🔒 Pindah Domisil (Langsaikan Tunggakan Dahulu)' : '🌐 Pindah Domisil (Proksi)'}</button>
+                <button type="button" class="btn-sm secondary" id="btn-open-trust-cashflow" style="font-size:11px;padding:4px 10px;">📒 Aliran Tunai Yayasan</button>
               </div>
               <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-top:6px;">
                 <div>
@@ -2765,6 +2834,11 @@ window.Modals = {
     const openRelocBtn = document.getElementById('btn-open-relocate-domicile');
     if (openRelocBtn) openRelocBtn.addEventListener('click', () => {
       this.showRelocateDomicileModal(onBack);
+    });
+
+    const openTrustCfBtn = document.getElementById('btn-open-trust-cashflow');
+    if (openTrustCfBtn) openTrustCfBtn.addEventListener('click', () => {
+      this.showTrustCashFlowModal('all', onBack);
     });
 
     const reactBtn = document.getElementById('btn-trust-reactivate');
@@ -3643,6 +3717,9 @@ window.Modals = {
           return;
         }
         s.money -= cost;
+        if (cost > 0 && window.GameState && GameState.logCashFlow) {
+          GameState.logCashFlow(s, -cost, `Tiket Pulang Bercuti (${home.name})`, 'gaya_hidup');
+        }
         s.yearlyActions.visitHome = true;
         GameState.adjustStats({ happiness: 20, health: 4 });
         s.relationships.filter(r => r.alive && r.countryId === s.birthCountryId).forEach(r => {
@@ -5070,6 +5147,20 @@ window.Modals = {
               </div>
             </div>
           `).join('')}
+        ` : '') + ((s.scholarshipDebt || 0) > 0 ? `
+          <div class="section-heading" style="margin-top:8px;">🎓 Hutang Ganti Rugi Biasiswa</div>
+          <div class="migration-card" style="padding:8px 10px;margin-bottom:6px;border-color:#f59e0b;">
+            <div class="mig-head">
+              <div class="mig-title">🎓 Hutang Ganti Rugi Biasiswa</div>
+              <strong style="color:var(--red);">${Utils.formatMoney(s.scholarshipDebt, s.countryId)}</strong>
+            </div>
+            <div style="font-size:11px;color:var(--text-secondary);margin-bottom:6px;">
+              <strong>0% Faedah (Tiada Peningkatan Tahunan)</strong>
+            </div>
+            <button type="button" class="btn-sm primary" id="btn-pay-scholarship-debt" style="width:100%;" ${(s.money || 0) <= 0 ? 'disabled' : ''}>
+              💰 Bayar / Langsaikan Hutang Biasiswa
+            </button>
+          </div>
         ` : '');
 
     let tabBody = '';
@@ -5181,5 +5272,15 @@ window.Modals = {
         this.showLoansModal(activeTab);
       });
     });
+
+    const paySchBtn = document.getElementById('btn-pay-scholarship-debt');
+    if (paySchBtn && window.EduCareerEngine && EduCareerEngine.payScholarshipDebt) {
+      paySchBtn.addEventListener('click', () => {
+        const res = EduCareerEngine.payScholarshipDebt(s);
+        App.toast(res.msg, res.ok ? 'success' : 'error');
+        App.renderAll();
+        this.showLoansModal(activeTab);
+      });
+    }
   }
 };

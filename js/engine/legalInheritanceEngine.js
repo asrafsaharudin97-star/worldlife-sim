@@ -445,6 +445,7 @@ window.LegalInheritanceEngine = {
     if (paySource === 'trust') {
       if (trustBal < fee) return { ok: false, msg: `Baki tunai Yayasan tidak mencukupi (Yuran Proksi: ${Utils.formatMoney(fee, s.countryId)}).` };
       s.familyTrust.balance -= fee;
+      if (fee > 0) this.logTrustCashFlow(s, -fee, 'Yuran Proksi Pindah Domisil Yayasan', 'pengurusan');
     } else if (paySource === 'personal') {
       if (persBal < fee) return { ok: false, msg: `Baki tunai peribadi tidak mencukupi (Yuran Proksi: ${Utils.formatMoney(fee, s.countryId)}).` };
       s.money -= fee;
@@ -452,12 +453,14 @@ window.LegalInheritanceEngine = {
     } else {
       if (trustBal >= fee) {
         s.familyTrust.balance -= fee;
+        if (fee > 0) this.logTrustCashFlow(s, -fee, 'Yuran Proksi Pindah Domisil Yayasan', 'pengurusan');
       } else if (persBal >= fee) {
         s.money -= fee;
         if (window.GameState && GameState.logCashFlow) GameState.logCashFlow(s, -fee, 'Yuran Proksi Penstrukturan Yayasan', 'yayasan');
       } else if (trustBal + persBal >= fee) {
         const rem = fee - trustBal;
         s.familyTrust.balance = 0;
+        if (trustBal > 0) this.logTrustCashFlow(s, -trustBal, 'Yuran Proksi Pindah Domisil Yayasan', 'pengurusan');
         s.money -= rem;
         if (window.GameState && GameState.logCashFlow) GameState.logCashFlow(s, -rem, 'Yuran Proksi Penstrukturan Yayasan', 'yayasan');
       } else {
@@ -1326,6 +1329,7 @@ window.LegalInheritanceEngine = {
     } else {
       if ((s.familyTrust.balance || 0) >= proxyFee) {
         s.familyTrust.balance -= proxyFee;
+      if (proxyFee > 0) this.logTrustCashFlow(s, -proxyFee, 'Yuran Proksi Aset Luar Pesisir', 'pengurusan');
       } else if ((s.money || 0) >= proxyFee) {
         s.money -= proxyFee;
         if (window.GameState && GameState.logCashFlow) GameState.logCashFlow(s, -proxyFee, 'Yuran Proksi Guaman Luar Pesisir', 'yayasan');
@@ -1722,6 +1726,8 @@ window.LegalInheritanceEngine = {
       reason: 'Yayasan pupus — dinasti tamat tanpa pewaris sah'
     });
     ft.active = false;
+    const _extBal = Math.max(0, Math.round(ft.balance || 0));
+    if (_extBal > 0) this.logTrustCashFlow(s, -_extBal, 'Pelupusan Baki Yayasan (Tiada Pewaris)', 'pengeluaran');
     ft.balance = 0;
     ft.assets = [];
     ft.investments = [];
@@ -1792,6 +1798,8 @@ window.LegalInheritanceEngine = {
     // Tutup dan reset familyTrust kepada tidak aktif
     ft.assets = [];
     ft.investments = [];
+    const _fdBal = Math.max(0, Math.round(ft.balance || 0));
+    if (_fdBal > 0) this.logTrustCashFlow(s, -_fdBal, 'Pembubaran Paksa Yayasan (Tunggakan Yuran)', 'pengeluaran');
     ft.balance = 0;
     ft.unpaidFees = 0;
     ft.unpaidStreakYears = 0;
@@ -1846,6 +1854,8 @@ window.LegalInheritanceEngine = {
     });
     s.familyTrust.assets = [];
     s.familyTrust.investments = [];
+    const _disBal = Math.max(0, Math.round(s.familyTrust.balance || 0));
+    if (_disBal > 0) this.logTrustCashFlow(s, -_disBal, 'Pembubaran Sukarela Yayasan ke Akaun Peribadi', 'pengeluaran');
     s.familyTrust.balance = 0;
     s.familyTrust.unpaidFees = 0;
     s.familyTrust.active = false;
@@ -2084,7 +2094,7 @@ window.LegalInheritanceEngine = {
           {
             label: `⚖️ Bawa ke Mahkamah & Bekukan Akaun (${Utils.formatMoney(legalFee, s.countryId)})`,
             action: () => {
-              if (ft.balance >= legalFee) ft.balance -= legalFee;
+              if (ft.balance >= legalFee) { ft.balance -= legalFee; if (legalFee > 0) this.logTrustCashFlow(s, -legalFee, 'Yuran Guaman Pertahanan Audit Yayasan', 'pengurusan'); }
               else {
                 s.money -= legalFee;
                 if (window.GameState && GameState.logCashFlow) GameState.logCashFlow(s, -legalFee, 'Yuran Guaman Kes Pecah Amanah Yayasan', 'guaman');
@@ -2093,10 +2103,10 @@ window.LegalInheritanceEngine = {
               if (Utils.chance(0.58)) {
                 const recovered = Math.round(stolen * 0.65);
                 const netLoss = stolen - recovered;
-                ft.balance = Math.max(0, ft.balance - netLoss);
+                const _bLoss = ft.balance || 0; ft.balance = Math.max(0, ft.balance - netLoss); if (ft.balance < _bLoss) this.logTrustCashFlow(s, ft.balance - _bLoss, 'Kerugian Pelaburan Pengurus Dana', 'pengurusan');
                 return `Mahkamah berjaya membekukan sebahagian akaun suspek! Anda memulihkan ${Utils.formatMoney(recovered, s.countryId)}, namun kerugian bersih ialah ${Utils.formatMoney(netLoss, s.countryId)}.`;
               }
-              ft.balance = Math.max(0, ft.balance - stolen);
+              { const _bSt = ft.balance || 0; ft.balance = Math.max(0, ft.balance - stolen); if (ft.balance < _bSt) this.logTrustCashFlow(s, ft.balance - _bSt, 'Penyelewengan Dana oleh Pengurus Dana', 'denda'); }
               GameState.adjustStats({ happiness: -12 });
               return `Suspek melarikan wang ke akaun luar pesisir. Anda kehilangan ${Utils.formatMoney(stolen, s.countryId)} walaupun selepas prosiding mahkamah.`;
             }
@@ -2104,7 +2114,7 @@ window.LegalInheritanceEngine = {
           {
             label: '🤐 Tutup Kes & Tanggung Kerugian',
             action: () => {
-              ft.balance = Math.max(0, ft.balance - stolen);
+              { const _bSt = ft.balance || 0; ft.balance = Math.max(0, ft.balance - stolen); if (ft.balance < _bSt) this.logTrustCashFlow(s, ft.balance - _bSt, 'Penyelewengan Dana oleh Pengurus Dana', 'denda'); }
               GameState.adjustStats({ happiness: -14 });
               if (window.KarmaEndings) KarmaEndings.adjustAlignment({ stress: 18 });
               return `Anda memilih untuk menutup skandal ini bagi menjaga nama baik keluarga dan menanggung kerugian ${Utils.formatMoney(stolen, s.countryId)}.`;
@@ -2145,9 +2155,12 @@ window.LegalInheritanceEngine = {
               ft.auditHeat = Math.max(0, Number(((ft.auditHeat || 0) - 2).toFixed(2)));
               if (ft.balance >= penalty) {
                 ft.balance -= penalty;
+                if (penalty > 0) this.logTrustCashFlow(s, -penalty, 'Penalti Audit Luar Pesisir Yayasan', 'denda');
               } else {
+                const _pFromT = Math.max(0, Math.round(ft.balance || 0));
                 const rem = penalty - ft.balance;
                 ft.balance = 0;
+                if (_pFromT > 0) this.logTrustCashFlow(s, -_pFromT, 'Penalti Audit Luar Pesisir Yayasan', 'denda');
                 s.money -= rem;
                 if (rem > 0 && window.GameState && GameState.logCashFlow) GameState.logCashFlow(s, -rem, 'Denda Audit Cukai Yayasan', 'guaman');
               }
@@ -2170,9 +2183,12 @@ window.LegalInheritanceEngine = {
               const heavyFine = Math.round(penalty * 1.45);
               if (ft.balance >= heavyFine) {
                 ft.balance -= heavyFine;
+                if (heavyFine > 0) this.logTrustCashFlow(s, -heavyFine, 'Denda Berat Audit Luar Pesisir Yayasan', 'denda');
               } else {
+                const _hfFromT = Math.max(0, Math.round(ft.balance || 0));
                 const rem = heavyFine - ft.balance;
                 ft.balance = 0;
+                if (_hfFromT > 0) this.logTrustCashFlow(s, -_hfFromT, 'Denda Berat Audit Luar Pesisir Yayasan', 'denda');
                 s.money -= rem;
                 if (rem > 0 && window.GameState && GameState.logCashFlow) GameState.logCashFlow(s, -rem, 'Penalti Berat Audit Cukai Yayasan', 'guaman');
               }

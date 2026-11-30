@@ -1048,6 +1048,7 @@ window.Relationships = {
       if (s.money < cost) return { ok: false, msg: `Perlukan ${Utils.formatMoney(cost, s.countryId)} untuk hadiah.` };
       s.yearlyActions[key] = true;
       s.money -= cost;
+      if (cost > 0 && window.GameState && GameState.logCashFlow) GameState.logCashFlow(s, -cost, 'Perbelanjaan Hubungan & Keluarga', 'keluarga');
       rel.closeness = Utils.clamp(rel.closeness + Utils.randInt(12, 18));
       rel.trust = Utils.clamp((rel.trust || 60) + Utils.randInt(5, 10));
       GameState.adjustStats({ happiness: 6 });
@@ -1067,6 +1068,7 @@ window.Relationships = {
       if (s.job) {
         const bonus = Utils.usdToLocal(Utils.randInt(600, 2200), s.countryId);
         s.money += bonus;
+        if (bonus > 0 && window.GameState && GameState.logCashFlow) GameState.logCashFlow(s, bonus, 'Bonus / Pemberian Hubungan', 'keluarga');
         s.job.performance = Utils.clamp(s.job.performance + 8);
         GameState.adjustStats({ happiness: 8 });
         GameState.addJournalEntry(
@@ -1226,6 +1228,7 @@ window.Relationships = {
       }
 
       s.money -= cost;
+      if (cost > 0 && window.GameState && GameState.logCashFlow) GameState.logCashFlow(s, -cost, 'Perbelanjaan Hubungan & Keluarga', 'keluarga');
       s.ringCount = Math.max(0, (s.ringCount || 1) - 1);
       rel.stage = 'engaged';
       rel.role = 'Tunang';
@@ -1462,6 +1465,7 @@ window.Relationships = {
       if (s.money < cost) return { ok: false, msg: `Perlukan ${Utils.formatMoney(cost, s.countryId)} untuk percutian keluarga.` };
       s.yearlyActions[key] = true;
       s.money -= cost;
+      if (cost > 0 && window.GameState && GameState.logCashFlow) GameState.logCashFlow(s, -cost, 'Perbelanjaan Hubungan & Keluarga', 'keluarga');
       if (window.GameState && GameState.logCashFlow) GameState.logCashFlow(s, -cost, `Percutian Keluarga (${rel.name})`, 'gaya_hidup');
       rel.closeness = Utils.clamp(rel.closeness + 18);
       rel.trust = Utils.clamp((rel.trust || 70) + 12);
@@ -1605,6 +1609,7 @@ window.Relationships = {
         }
         const amount = Math.max(1, Utils.usdToLocal(usd, s.countryId));
         s.money += amount;
+      if (amount > 0 && window.GameState && GameState.logCashFlow) GameState.logCashFlow(s, amount, 'Pemberian Tunai Keluarga', 'keluarga');
         rel._askMoneyRefusals = 0;
         const formatted = Utils.formatMoney(amount, s.countryId);
         const msg = partial
@@ -1660,6 +1665,7 @@ window.Relationships = {
 
       if (Utils.chance(successChance)) {
         s.money += stolenLocal;
+      if (stolenLocal > 0 && window.GameState && GameState.logCashFlow) GameState.logCashFlow(s, stolenLocal, 'Tunai Dicuri daripada Keluarga', 'lain');
         if (window.KarmaEndings) KarmaEndings.adjustAlignment({ karma: -Utils.randInt(14, 20), stress: 5 });
         const formatted = Utils.formatMoney(stolenLocal, s.countryId);
         const msg = `Anda berjaya menyelinap dan mencuri ${formatted} daripada dompet ${rel.name} tanpa disedari.`;
@@ -1967,6 +1973,7 @@ window.Relationships = {
       const fee = Utils.usdToLocal(900, s.countryId);
       if (s.money < fee) return { ok: false, msg: `Kos dokumentasi pengambilan anak angkat ialah ${Utils.formatMoney(fee, s.countryId)}.` };
       s.money -= fee;
+    if (fee > 0 && window.GameState && GameState.logCashFlow) GameState.logCashFlow(s, -fee, 'Kos Kelahiran Anak', 'keluarga');
       s.yearlyActions.adoptedChild = true;
     }
 
@@ -2111,6 +2118,7 @@ window.Relationships = {
       const cost = Utils.usdToLocal(eduMeta.costUsd, s.countryId);
       if (s.money < cost) return { ok: false, msg: `Kos ${eduMeta.title} ialah ${Utils.formatMoney(cost, s.countryId)}.` };
       s.money -= cost;
+      if (cost > 0 && window.GameState && GameState.logCashFlow) GameState.logCashFlow(s, -cost, 'Perbelanjaan Hubungan & Keluarga', 'keluarga');
       s.yearlyActions[actKey] = true;
       s.yearlyActions[countKey] = used + 1;
       const [minSm, maxSm] = eduMeta.smartsBoost || [3, 5];
@@ -2126,6 +2134,7 @@ window.Relationships = {
       const cost = Utils.usdToLocal(120, s.countryId);
       if (s.money < cost) return { ok: false, msg: `Kos pemeriksaan & rawatan kesihatan ialah ${Utils.formatMoney(cost, s.countryId)}.` };
       s.money -= cost;
+      if (cost > 0 && window.GameState && GameState.logCashFlow) GameState.logCashFlow(s, -cost, 'Perbelanjaan Hubungan & Keluarga', 'keluarga');
       s.yearlyActions[actKey] = true;
       s.yearlyActions[countKey] = used + 1;
       child.healthCare = Utils.clamp((child.healthCare ?? 70) + Utils.randInt(14, 22), 0, 100);

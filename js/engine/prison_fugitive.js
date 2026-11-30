@@ -643,6 +643,7 @@ window.PrisonFugitive = {
       const cost = Utils.usdToLocal(Math.round(6500 * Math.max(0.45, c.salaryMultiplier || 0.7) * (1 - (bonuses.legalCostDiscount || 0))), s.countryId);
       if (s.money < cost) return { ok: false, msg: `Kos peguam rayuan ialah ${Utils.formatMoney(cost, s.countryId)}.` };
       s.money -= cost;
+      if (cost > 0 && window.GameState && GameState.logCashFlow) GameState.logCashFlow(s, -cost, 'Kos Aktiviti Penjara', 'gaya_hidup');
       p.lastAppealYear = s.year;
       const winChance = Math.min(0.55, 0.24 + (p.behavior / 350) + (s.stats.smarts / 500));
       if (Utils.chance(winChance)) {
@@ -738,6 +739,7 @@ window.PrisonFugitive = {
     if (action === 'work') {
       const wage = Utils.usdToLocal(Utils.randInt(280, 620), s.countryId);
       s.money += wage;
+      if (wage > 0 && window.GameState && GameState.logCashFlow) GameState.logCashFlow(s, wage, 'Upah Kerja Penjara', 'lain');
       p.behavior = Utils.clamp(p.behavior + Utils.randInt(6, 11), 0, 100);
       if (window.KarmaEndings) KarmaEndings.adjustAlignment({ karma: 5 });
       GameState.addJournalEntry(`🧹 Anda bekerja di bengkel & dapur penjara: menerima upah ${Utils.formatMoney(wage, s.countryId)} & Rekod Kelakuan meningkat.`);
@@ -759,6 +761,7 @@ window.PrisonFugitive = {
         p.behavior = Utils.clamp(p.behavior - 10, 0, 100);
         const stash = Utils.usdToLocal(Utils.randInt(450, 1100), s.countryId);
         s.money += stash;
+        if (stash > 0 && window.GameState && GameState.logCashFlow) GameState.logCashFlow(s, stash, 'Simpanan Gelap Penjara', 'lain');
         if (window.KarmaEndings) KarmaEndings.adjustAlignment({ karma: -8 });
         GameState.addJournalEntry(`👊 Anda melaksanakan tugasan rahsia untuk ${p.gangName} dan menerima habuan ${Utils.formatMoney(stash, s.countryId)}.`, 'warning');
         GameState.save();
@@ -1228,6 +1231,7 @@ window.PrisonFugitive = {
       return { ok: false, msg: `Penyeludup sempadan meminta ${Utils.formatMoney(costLocal, s.countryId)}.` };
     }
     s.money -= costLocal;
+    if (costLocal > 0 && window.GameState && GameState.logCashFlow) GameState.logCashFlow(s, -costLocal, 'Kos Operasi Pelarian / Identiti', 'guaman');
 
     // Risiko sekatan sempadan (14–22%)
     const borderRisk = Math.min(0.24, 0.12 + ((toC.safetyIndex || 70) / 800));
@@ -1280,6 +1284,7 @@ window.PrisonFugitive = {
       return { ok: false, msg: `Kos pembedahan plastik ini ialah ${Utils.formatMoney(costLocal, s.countryId)}.` };
     }
     s.money -= costLocal;
+    if (costLocal > 0 && window.GameState && GameState.logCashFlow) GameState.logCashFlow(s, -costLocal, 'Kos Operasi Pelarian / Identiti', 'guaman');
 
     const failChance = isElite ? 0.12 : 0.40;
     if (Utils.chance(failChance)) {
@@ -1327,6 +1332,7 @@ window.PrisonFugitive = {
       return { ok: false, msg: `Kos dokumen identiti ini ialah ${Utils.formatMoney(costLocal, s.countryId)}.` };
     }
     s.money -= costLocal;
+    if (costLocal > 0 && window.GameState && GameState.logCashFlow) GameState.logCashFlow(s, -costLocal, 'Kos Operasi Pelarian / Identiti', 'guaman');
 
     const newAlias = (customAlias && customAlias.trim())
       ? customAlias.trim()

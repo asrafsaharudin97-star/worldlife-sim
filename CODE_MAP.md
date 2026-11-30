@@ -22,7 +22,7 @@
 | `js/engine/assets_engine.js` | Hartanah, pelaburan, pasaran global, koleksi & lelongan | `AssetsEngine` (`generateYearlyMarket`, `checkCollectibleEligibility`, `buyCollectible`, `resolveCollectibleAuction`, `maintainCollectionItem`) |
 | `js/engine/relationships.js` | Keluarga, pasangan, cincin, kahwin/kahwin lompat, perceraian | `Relationships` (`buyRing`, `interactPartner`, `elope`) |
 | `js/engine/security_threats.js` | Pengawal Peribadi (5 thn), Seni Pertahankan Diri (1x/thn), Ugutan, Buang & Pujuk Anak | `SecurityThreats` (`hireBodyguard`, `trainMartialArts`, `disownChild`, `reconcileDisownedChild`, `investigateThreat`, `tickYearlySecurity`) |
-| `js/engine/education_career.js` | Sekolah, universiti, PhD (had maks 8 thn & gugur taraf jika PNGK < 2.0), biasiswa, kerjaya | `EduCareerEngine` |
+| `js/engine/education_career.js` | Sekolah, universiti, PhD (had maks 8 thn & gugur taraf jika PNGK < 2.0), biasiswa (`getScholarshipBreachPenalty`, `s.scholarshipDebt` 0% faedah), kerjaya | `EduCareerEngine` |
 | `js/engine/health_medical.js` | Penyakit, rawatan klinik (had 1x/thn via `clinicLastTreatedAge`, tiada pemeriksaan kesihatan), MC | `HealthMedicalEngine` (`treatIllness`, `requestMedicalLeave`) |
 | `js/engine/loans_engine.js` | Pinjaman bank, lintah darat & hutang generasi | `LoansEngine` |
 | `js/engine/prison_fugitive.js` | Penjara, hukuman, cubaan lari & status buruan | `PrisonFugitive` |

@@ -526,6 +526,7 @@ window.GameState = {
     if (!Array.isArray(s.retainedAssetLoans)) s.retainedAssetLoans = [];
     if (typeof s.collectibleAcquisitionsThisYear !== 'number' || Number.isNaN(s.collectibleAcquisitionsThisYear)) s.collectibleAcquisitionsThisYear = 0;
     if (typeof s.studentLoan !== 'number' || Number.isNaN(s.studentLoan)) s.studentLoan = Math.max(0, Math.round((s.education && s.education.educationLoan) || 0));
+    if (typeof s.scholarshipDebt !== 'number' || Number.isNaN(s.scholarshipDebt)) s.scholarshipDebt = 0;
     if (typeof s.hospitalVisitedThisYear !== 'boolean') s.hospitalVisitedThisYear = false;
     if (typeof s.clinicLastTreatedAge !== 'number') s.clinicLastTreatedAge = null;
     if (typeof s.hasTakenFoundation !== 'boolean') s.hasTakenFoundation = false;
@@ -677,14 +678,15 @@ window.GameState = {
       ? LoansEngine.getTotalDebt(s)
       : 0;
     const eduLoan = Math.max(0, Math.round((s.education && s.education.educationLoan) || s.studentLoan || 0));
+    const scholarshipDebt = Math.max(0, Math.round(s.scholarshipDebt || 0));
     const retainedDebt = Array.isArray(s.retainedAssetLoans)
       ? s.retainedAssetLoans.reduce((acc, l) => acc + Math.max(0, Math.round((l && l.balance) || 0)), 0)
       : 0;
     if (window.AssetsEngine && AssetsEngine.getAssetCashflowSummary) {
       const aSum = AssetsEngine.getAssetCashflowSummary(s);
-      return Math.round((s.money || 0) + (aSum.totalAssetValue || 0) + ceoEquity - (aSum.totalDebt || 0) - personalLoans - eduLoan - retainedDebt);
+      return Math.round((s.money || 0) + (aSum.totalAssetValue || 0) + ceoEquity - (aSum.totalDebt || 0) - personalLoans - eduLoan - scholarshipDebt - retainedDebt);
     }
-    let total = (s.money || 0) + (s.investments || 0) + ceoEquity - personalLoans - eduLoan - retainedDebt;
+    let total = (s.money || 0) + (s.investments || 0) + ceoEquity - personalLoans - eduLoan - scholarshipDebt - retainedDebt;
     if (s.assets && Array.isArray(s.assets.properties)) {
       for (const p of s.assets.properties) total += (p.value || 0);
     }
