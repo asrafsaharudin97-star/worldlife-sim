@@ -74,7 +74,11 @@ window.SecurityThreats = {
     if (!child) return { ok: false, msg: 'Profil anak tidak ditemui.' };
     if (child.disowned) return { ok: false, msg: `${child.name} sudah pun dibuang daripada senarai keluarga.` };
 
+    if (!child.originalRole && child.role && child.role !== 'Anak (Dibuang)') {
+      child.originalRole = child.role;
+    }
     child.disowned = true;
+    child.disownedAtAge = s.age;
     child.closeness = 0;
     child.trust = 0;
     child.role = 'Anak (Dibuang)';
@@ -95,6 +99,66 @@ window.SecurityThreats = {
     );
     GameState.save();
     return { ok: true, msg: `${child.name} telah dibuang daripada keluarga dan hilang hak warisan.` };
+  },
+
+  reconcileDisownedChild(s, relId) {
+    if (!s) return { ok: false, msg: 'Keadaan watak tidak sah.' };
+    this.ensureFields(s);
+    const rel = (s.relationships || []).find(r => r && r.id === relId && r.alive !== false);
+    if (!rel) return { ok: false, msg: 'Profil anak tidak ditemui.' };
+    if (!rel.disowned && rel.role !== 'Anak (Dibuang)') {
+      return { ok: false, msg: `${rel.name} sudah berada dalam senarai keluarga anda.` };
+    }
+    if (rel.lastReconcileAttemptAge === s.age) {
+      return { ok: false, msg: 'Anda sudah cuba memujuk anak ini tahun ini. Beri masa dan cuba lagi tahun hadapan.' };
+    }
+
+    rel.lastReconcileAttemptAge = s.age;
+    const yearsApart = typeof rel.disownedAtAge === 'number' ? Math.max(0, s.age - rel.disownedAtAge) : 1;
+    const baseChance = 0.38 + Math.min(0.18, yearsApart * 0.03) + (((rel.closeness || 0) + (rel.trust || 0)) / 1000);
+    const acceptChance = Utils.clamp(baseChance, 0.15, 0.75);
+
+    if (Utils.chance(acceptChance)) {
+      rel.disowned = false;
+      rel.role = rel.originalRole || (rel.isAdopted ? 'Anak Angkat' : (rel.gender === 'F' ? 'Anak Perempuan' : 'Anak Lelaki'));
+      rel.closeness = Math.max(rel.closeness || 0, Utils.randInt(35, 45));
+      rel.trust = Math.max(rel.trust || 0, Utils.randInt(35, 45));
+
+      if (Array.isArray(s.threats)) {
+        s.threats.forEach(t => {
+          if (t && t.status === 'active' && t.targetId === rel.id) {
+            t.status = 'resolved';
+            t.resolvedReason = 'Berdamai semula dengan keluarga';
+          }
+        });
+      }
+
+      GameState.adjustStats({ happiness: 8 });
+      if (window.KarmaEndings) KarmaEndings.adjustAlignment({ stress: -6, karma: 5 });
+      GameState.addJournalEntry(
+        `🤝 ${rel.name} akhirnya sudi menerima pelawaan anda untuk kembali ke pangkuan keluarga. Hubungan kalian mula dipulihkan secara perlahan.`,
+        'milestone'
+      );
+      GameState.save();
+      return {
+        ok: true,
+        accepted: true,
+        msg: `${rel.name} sudi kembali ke pangkuan keluarga! Hak warisannya turut dipulihkan.`
+      };
+    }
+
+    GameState.adjustStats({ happiness: -4 });
+    if (window.KarmaEndings) KarmaEndings.adjustAlignment({ stress: 6 });
+    GameState.addJournalEntry(
+      `💔 ${rel.name} menolak pelawaan anda. Luka lama masih belum sembuh dan dia enggan kembali buat masa ini.`,
+      'warning'
+    );
+    GameState.save();
+    return {
+      ok: true,
+      accepted: false,
+      msg: `${rel.name} menolak pelawaan anda buat masa ini. Cuba lagi tahun hadapan.`
+    };
   },
 
   hireBodyguard(s, years = 3) {

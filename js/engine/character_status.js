@@ -36,8 +36,8 @@ window.CharacterStatus = {
     }
 
     // KEUTAMAAN 2: MOD KHAS AKTIF ("Peluang Sekali Seumur Hidup")
-    if (s.activeSpecialMode && window.SpecialModesEngine) {
-      const info = SpecialModesEngine.getActiveInfo(s);
+    if (false) {
+      const info = null;
       if (info) {
         if (s.job && s.job.title) secRoles.unshift(s.job.title);
         return {
@@ -175,10 +175,10 @@ window.CharacterStatus = {
     }
 
     // 2) Pendapatan Mod Khas Aktif (Politik / CEO / Trader Pro / Selebriti / Atlet Pro)
-    if (s.activeSpecialMode && window.SpecialModesEngine) {
-      const info = SpecialModesEngine.getActiveInfo(s);
+    if (false) {
+      const info = null;
       if (info) {
-        const usd = SpecialModesEngine.getActiveAnnualUsd(s);
+        const usd = 0;
         const g = Utils.usdToLocal(usd, s.countryId);
         const t = Math.round(g * (taxRate * 0.75));
         grossLocal += g;
@@ -311,7 +311,6 @@ window.CharacterStatus = {
   checkRoyalHonorEligibility(s) {
     if (!s || !s.alive || s.age < 18) return null;
     if (s.prison && s.prison.inPrison) return null;
-    if (window.SpecialModesEngine && SpecialModesEngine.isPlayerRoyal && SpecialModesEngine.isPlayerRoyal(s)) return null;
     const a = s.alignment || {};
     const stats = s.stats || {};
     const fame = a.fame || 0;
@@ -387,10 +386,10 @@ window.CharacterStatus = {
     const inPrison = Boolean(s.prison && s.prison.inPrison);
 
     // 1. Gelaran Diraja / Darjah Kebesaran tertinggi (satu sahaja)
-    const isRoyal = window.SpecialModesEngine && SpecialModesEngine.isPlayerRoyal && SpecialModesEngine.isPlayerRoyal(s);
+    const isRoyal = false;
     let topHonor = '';
-    if (!inPrison && s.activeSpecialMode && window.SpecialModesEngine) {
-      const info = SpecialModesEngine.getActiveInfo(s);
+    if (!inPrison && false) {
+      const info = null;
       if (info && info.rank && info.rank.prefix) {
         topHonor = String(info.rank.prefix).trim();
       }
@@ -438,8 +437,8 @@ window.CharacterStatus = {
         GameState.addJournalEntry(`🚪 Jawatan anda sebagai ${s.job.title} ditamatkan serta-merta kerana sabitan penjara.`, 'warning');
         s.job = null;
       }
-      if (s.activeSpecialMode && window.SpecialModesEngine) {
-        const info = SpecialModesEngine.getActiveInfo(s);
+      if (false) {
+        const info = null;
         if (info) {
           if (!s.exitedModeIds.includes(info.def.id)) s.exitedModeIds.push(info.def.id);
           GameState.addJournalEntry(`⛓️ Anda dilucutkan daripada ${info.def.title} (${info.rank.title}) akibat sabitan penjara — mod ini dikunci selamanya.`, 'warning');
@@ -484,9 +483,6 @@ window.CharacterStatus = {
   // --------------------------------------------------------------------------
   reconcileCharacterState(s) {
     if (!s || typeof s !== 'object') return s;
-    if (window.SpecialModesEngine && SpecialModesEngine.ensureFields) {
-      SpecialModesEngine.ensureFields(s);
-    }
     if (window.EduCareerEngine && EduCareerEngine.ensureFields) {
       EduCareerEngine.ensureFields(s);
     }

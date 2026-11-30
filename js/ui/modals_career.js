@@ -867,11 +867,6 @@ window.CareerModals = {
       const jumpResignBtn = document.getElementById('btn-jump-resign-job');
       if (jumpResignBtn) jumpResignBtn.addEventListener('click', quitJobAction);
 
-      const jumpSpBtn = document.getElementById('btn-jump-special-mode-exit');
-      if (jumpSpBtn) jumpSpBtn.addEventListener('click', () => {
-        if (window.SpecialModeModals) SpecialModeModals.showDashboard();
-      });
-
       const refBtn = document.getElementById('btn-refresh-job-market');
       if (refBtn) refBtn.addEventListener('click', () => {
         const res = EduCareerEngine.refreshJobMarket();

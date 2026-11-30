@@ -2231,8 +2231,8 @@ window.Modals = {
             </div>
           `;
         }).join('')}
-      `,
-      footerHtml: `<button type="button" class="btn-sm secondary" id="btn-sec-back">← Kembali</button>`
+        <button type="button" class="secondary-btn" id="btn-sec-back" style="width:100%;margin-top:10px;">← Kembali ke Hubungan</button>
+      `
     });
 
     const reopen = () => { App.renderAll(); this.showSecurityThreatsModal(onBack); };
@@ -2270,7 +2270,7 @@ window.Modals = {
       reopen();
     }));
     const backBtn = document.getElementById('btn-sec-back');
-    if (backBtn) backBtn.addEventListener('click', () => { if (typeof onBack === 'function') onBack(); else this.close(); });
+    if (backBtn) backBtn.addEventListener('click', () => { if (typeof onBack === 'function') onBack(); else this.showRelationships(); });
   },
 
   showWasiatModal(onBack = null) {
@@ -2340,7 +2340,7 @@ window.Modals = {
             const cashVal = Math.max(0, Math.round(s.money || 0));
             const invVal = Math.round(((aSum && aSum.invVal) || 0) + (s.investments || 0));
             const assetColVal = Math.round(((aSum && aSum.propVal) || 0) + ((aSum && aSum.vehVal) || 0) + ((aSum && aSum.colVal) || 0));
-            const bizVal = (window.SpecialModesEngine && SpecialModesEngine.getCeoEquityLocal) ? Math.round(SpecialModesEngine.getCeoEquityLocal(s) || 0) : 0;
+            const bizVal = 0;
             const loansVal = (window.LoansEngine && LoansEngine.getTotalDebt) ? Math.round(LoansEngine.getTotalDebt(s) || 0) : 0;
             const totalDebtVal = Math.round(((aSum && aSum.totalDebt) || 0) + loansVal + (s.money < 0 ? Math.abs(Math.round(s.money)) : 0));
             const parts = [];
@@ -3543,37 +3543,7 @@ window.Modals = {
       const crimesDoneTotal = s.crimesCommitted || 0;
       const crimRep = s.criminalRep || 0;
       const heat = (s.alignment && s.alignment.notoriety) || 0;
-      const isMafiaMember = Boolean(s.activeSpecialMode && s.activeSpecialMode.modeId === 'mafia');
-      const spInfo = isMafiaMember && window.SpecialModesEngine ? SpecialModesEngine.getActiveInfo(s) : null;
-
-      const mafiaCardHtml = isMafiaMember && spInfo ? `
-        <button class="action-item" id="act-open-mafia-panel">
-          <span class="ai-icon">🕶️</span>
-          <span class="ai-content">
-            <span class="ai-title">Panel Sindiket Mafia • ${Utils.escapeHtml(spInfo.rank.title)}</span>
-            <span class="ai-desc">Pangkat ${spInfo.state.rankIndex + 1}/${spInfo.def.ranks.length} • Reputasi Ketua: ${spInfo.state.metric1}% • Buka Misi, Sumbangan &amp; Keluar Mafia</span>
-          </span>
-          <span class="ai-right"><span class="act-status-pill free">Buka Panel →</span></span>
-        </button>
-      ` : s.age < 18 ? `
-        <button class="action-item" disabled>
-          <span class="ai-icon">🕶️</span>
-          <span class="ai-content">
-            <span class="ai-title">Sertai Mafia / Sindiket</span>
-            <span class="ai-desc">Laluan organisasi jenayah terancang</span>
-          </span>
-          <span class="ai-right"><span class="act-status-pill done">Terbuka umur 18+</span></span>
-        </button>
-      ` : `
-        <button class="action-item" id="act-join-mafia" ${s.yearlyActions.mafiaApply ? 'disabled' : ''}>
-          <span class="ai-icon">🕶️</span>
-          <span class="ai-content">
-            <span class="ai-title">Cuba Sertai Mafia / Sindiket</span>
-            <span class="ai-desc">${s.yearlyActions.mafiaApply ? 'Cubaan tahun ini sudah digunakan (had 1x setahun)' : 'Mohon menyertai organisasi Mafia (peluang rawak • had 1x setahun)'}</span>
-          </span>
-          <span class="ai-right"><span class="act-status-pill ${s.yearlyActions.mafiaApply ? 'done' : 'free'}">${s.yearlyActions.mafiaApply ? 'Selesai tahun ini' : 'Cuba Sertai →'}</span></span>
-        </button>
-      `;
+      const mafiaCardHtml = '';
 
       contentHtml += `
         <div class="info-banner" style="border-left:4px solid #334155;">
@@ -3889,23 +3859,6 @@ window.Modals = {
           this.showActivities('crime');
         }
       });
-    });
-
-    const openMafiaPanelBtn = document.getElementById('act-open-mafia-panel');
-    if (openMafiaPanelBtn) openMafiaPanelBtn.addEventListener('click', () => {
-      if (window.SpecialModeModals) SpecialModeModals.showDashboard();
-    });
-
-    const joinMafiaBtn = document.getElementById('act-join-mafia');
-    if (joinMafiaBtn) joinMafiaBtn.addEventListener('click', () => {
-      const res = Sim.applyToJoinMafia(s);
-      App.toast(res.msg, res.ok ? 'success' : 'error');
-      App.renderAll();
-      if (res.ok && window.SpecialModeModals) {
-        SpecialModeModals.showDashboard();
-      } else {
-        this.showActivities('crime');
-      }
     });
   },
 
@@ -4482,18 +4435,6 @@ window.Modals = {
               <span class="ai-desc">${toddlerLocked ? 'Dibuka selepas umur 4 tahun' : 'Salasilah, Reputasi Keluarga, Status Legasi &amp; Generasi Perdana'}</span>
             </span>
           </button>
-          ${(!inPrison && GameState.current && window.SpecialModesEngine && SpecialModesEngine.getActiveInfo(GameState.current)) ? (() => {
-            const info = SpecialModesEngine.getActiveInfo(GameState.current);
-            return `
-              <button class="action-item" id="menu-open-active-special">
-                <span class="ai-icon">${info.def.icon}</span>
-                <span class="ai-content">
-                  <span class="ai-title">Mod Khas Aktif: ${Utils.escapeHtml(info.def.title)}</span>
-                  <span class="ai-desc">Pangkat: ${Utils.escapeHtml(info.rank.title)} — Klik untuk buka Papan Pemuka</span>
-                </span>
-              </button>
-            `;
-          })() : ''}
           <button class="action-item" id="menu-open-social" ${toddlerLocked || inPrison ? 'disabled' : ''}>
             <span class="ai-icon">📱</span>
             <span class="ai-content">
@@ -4576,12 +4517,6 @@ window.Modals = {
     document.getElementById('menu-open-legacy').addEventListener('click', () => {
       if (GameState.current && window.LegacyModals) LegacyModals.showFamilyLegacy();
     });
-    const spMenuBtn = document.getElementById('menu-open-active-special');
-    if (spMenuBtn) {
-      spMenuBtn.addEventListener('click', () => {
-        if (GameState.current && GameState.current.alive && window.SpecialModeModals) SpecialModeModals.showDashboard();
-      });
-    }
     document.getElementById('menu-open-social').addEventListener('click', () => {
       if (GameState.current && GameState.current.alive && window.ModeModals) ModeModals.showSocialHub('social');
     });
@@ -5055,6 +4990,8 @@ window.Modals = {
             </button>
           </div>
         ` : ''}
+
+        <button type="button" class="secondary-btn" id="btn-hosp-back" style="width:100%;margin-top:10px;">← Kembali ke Aktiviti</button>
       `
     });
 
@@ -5075,6 +5012,11 @@ window.Modals = {
         App.renderAll();
         this.showHospitalModal();
       });
+    }
+
+    const hospBackBtn = document.getElementById('btn-hosp-back');
+    if (hospBackBtn) {
+      hospBackBtn.addEventListener('click', () => this.showActivities('lifestyle'));
     }
   },
 

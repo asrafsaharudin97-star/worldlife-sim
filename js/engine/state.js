@@ -268,9 +268,6 @@ window.GameState = {
     }
     this.current = state;
     this.ensureUpgradedState();
-    if (window.SpecialModesEngine && SpecialModesEngine.maybeGrantBirthRoyalty) {
-      SpecialModesEngine.maybeGrantBirthRoyalty(state);
-    }
     if (window.ActivitiesDeck && ActivitiesDeck.generateYearlyDeck) {
       ActivitiesDeck.generateYearlyDeck(state);
     }
@@ -578,9 +575,6 @@ window.GameState = {
     if (window.AssetsEngine && AssetsEngine.ensureFields) {
       AssetsEngine.ensureFields(s);
     }
-    if (window.SpecialModesEngine && SpecialModesEngine.ensureFields) {
-      SpecialModesEngine.ensureFields(s);
-    }
     if (!s.honors || typeof s.honors !== 'object') {
       s.honors = {
         currentTitle: null,
@@ -678,9 +672,7 @@ window.GameState = {
 
   getPersonalNetWorth(s = this.current) {
     if (!s) return 0;
-    const ceoEquity = (window.SpecialModesEngine && SpecialModesEngine.getCeoEquityLocal)
-      ? SpecialModesEngine.getCeoEquityLocal(s)
-      : 0;
+    const ceoEquity = 0;
     const personalLoans = (window.LoansEngine && LoansEngine.getTotalDebt)
       ? LoansEngine.getTotalDebt(s)
       : 0;
@@ -1717,10 +1709,7 @@ window.GameState = {
     if (!s) return null;
     const c = (window.Utils && Utils.getCountry) ? Utils.getCountry(s.countryId) : { name: s.countryId || 'Dunia', flag: '🌍' };
     let careerLabel = 'Tiada Kerjaya';
-    if (s.activeSpecialMode && window.SpecialModesEngine && SpecialModesEngine.getActiveInfo) {
-      const sp = SpecialModesEngine.getActiveInfo(s);
-      if (sp) careerLabel = `${sp.def.icon} ${sp.rank.title}`;
-    } else if (s.job && s.job.title) {
+    if (s.job && s.job.title) {
       careerLabel = s.job.title;
     } else if (s.education && s.education.stage && s.education.stage !== 'none' && s.education.stage !== 'done') {
       careerLabel = 'Pelajar';

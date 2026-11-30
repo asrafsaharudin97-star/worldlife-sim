@@ -136,11 +136,7 @@ window.ActivitiesDeck = {
       if (item && !chosenIds.includes(item.id)) chosenIds.push(item.id);
     };
 
-    // 1) 20% peluang muncul kad emas "Peluang Terhad" (+ bonus Gen 5 Darah Dinasti)
-    const rareChance = Math.min(0.45, 0.20 + (bonuses.rareActivityBonus || 0));
-    if (fallbackRare.length > 0 && Utils.chance(rareChance)) {
-      addPick(Utils.pick(fallbackRare));
-    }
+    // Peluang Terhad dinyahaktifkan (kekalkan keserasian save lama tanpa ralat)
 
     // 2) Jaminan 1–2 aktiviti Alam & Pengembaraan / Travel & Jalan-Jalan
     const outdoorPool = normalPool.filter(a => a.category === 'Alam & Pengembaraan').sort((a, b) => scoreActivity(b) - scoreActivity(a));

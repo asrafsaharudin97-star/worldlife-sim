@@ -955,7 +955,7 @@ window.Relationships = {
     const compat = this.computeCompatibility(s);
     const roleLabel = (targetGender === 'female' ? 'Teman Wanita' : 'Teman Lelaki');
 
-    const playerIsRoyal = Boolean(window.SpecialModesEngine && SpecialModesEngine.isPlayerRoyal && SpecialModesEngine.isPlayerRoyal(s));
+    const playerIsRoyal = false;
     const royalPrefix = targetGender === 'female' ? 'Puteri ' : 'Putera ';
     const finalName = playerIsRoyal && !/^(Putera|Puteri)\s/i.test(name) ? (royalPrefix + name) : name;
     const finalJob = playerIsRoyal ? (targetGender === 'female' ? 'Puteri Kerabat Diraja' : 'Putera Kerabat Diraja') : job;
@@ -1124,7 +1124,7 @@ window.Relationships = {
       if ((s.ringCount || 0) < 1) {
         return { ok: false, needsRing: true, msg: 'Anda perlu memiliki cincin terlebih dahulu sebelum bertunang atau berkahwin secara formal. Sila beli cincin dahulu atau pilih Kahwin Lompat.' };
       }
-      if (window.SpecialModesEngine && SpecialModesEngine.isPlayerRoyal && SpecialModesEngine.isPlayerRoyal(s) && !rel.isRoyal) {
+      if (false && !rel.isRoyal) {
         return { ok: false, msg: 'Mengikut protokol istana, golongan diraja hanya dibenarkan berkahwin dengan kerabat diraja sahaja.' };
       }
       if (s.married) return { ok: false, msg: 'Anda sudah berkahwin!' };
@@ -1245,7 +1245,7 @@ window.Relationships = {
 
     // --- Lamar & Majlis Perkahwinan ---
     if (action === 'elope') {
-      if (window.SpecialModesEngine && SpecialModesEngine.isPlayerRoyal && SpecialModesEngine.isPlayerRoyal(s) && !rel.isRoyal) {
+      if (false && !rel.isRoyal) {
         return { ok: false, msg: 'Mengikut protokol istana, golongan diraja hanya dibenarkan berkahwin dengan kerabat diraja sahaja.' };
       }
       if (s.age < 18) return { ok: false, msg: 'Perkahwinan hanya dibuka untuk umur 18 tahun ke atas.' };
@@ -1281,7 +1281,7 @@ window.Relationships = {
       if ((s.ringCount || 0) < 1) {
         return { ok: false, needsRing: true, msg: 'Anda perlu membeli Cincin Rasmi terlebih dahulu sebelum bertunang atau berkahwin secara formal.' };
       }
-      if (window.SpecialModesEngine && SpecialModesEngine.isPlayerRoyal && SpecialModesEngine.isPlayerRoyal(s) && !rel.isRoyal) {
+      if (false && !rel.isRoyal) {
         return { ok: false, msg: 'Mengikut protokol istana, golongan diraja hanya dibenarkan berkahwin dengan kerabat diraja sahaja.' };
       }
       if (s.prison && s.prison.inPrison) return { ok: false, msg: '⛓️ Tidak boleh melangsungkan perkahwinan semasa berada di dalam penjara.' };

@@ -396,14 +396,6 @@ window.App = {
       if (this._isToddlerLocked()) return;
       if (GameState.current && GameState.current.alive && window.LegacyModals) LegacyModals.showFamilyLegacy();
     });
-    document.getElementById('btn-open-modes').addEventListener('click', () => {
-      if (this._isToddlerLocked()) return;
-      if (isDetainedNow()) {
-        this.toast('⛓️ Papan Pemuka Mod Khas digantung semasa anda berada di dalam penjara.', 'error');
-        return;
-      }
-      if (GameState.current && GameState.current.alive && window.SpecialModeModals) SpecialModeModals.showDashboard();
-    });
     document.getElementById('btn-open-social').addEventListener('click', () => {
       if (this._isToddlerLocked()) return;
       if (isDetainedNow()) {
@@ -1067,17 +1059,7 @@ window.App = {
       }
     }
     const modesBtn = document.getElementById('btn-open-modes');
-    if (modesBtn && window.SpecialModesEngine) {
-      const inPrisonNow = Boolean(s.prison && s.prison.inPrison);
-      const spInfo = !inPrisonNow ? SpecialModesEngine.getActiveInfo(s) : null;
-      if (spInfo) {
-        modesBtn.classList.remove('hidden');
-        modesBtn.textContent = `${spInfo.def.icon} ${spInfo.def.shortLabel}`;
-        modesBtn.title = `${spInfo.def.title} — ${spInfo.rank.title}`;
-      } else {
-        modesBtn.classList.add('hidden');
-      }
-    }
+    if (modesBtn) modesBtn.classList.add('hidden');
     const legBtn = document.getElementById('btn-open-legacy');
     if (legBtn && window.Dynasty) {
       const d = Dynasty.getData();

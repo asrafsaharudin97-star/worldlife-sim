@@ -21,26 +21,24 @@
 | `js/engine/legalInheritanceEngine.js` | Wasiat, Tabung Yayasan, Proksi Offshore, Pengurus Dana, Audit | `LegalInheritanceEngine`, `FUND_REPORT_WORKER_URL`, `depositFamilyTrust`, `withdrawFamilyTrust`, `maintainTrustCollectible`, `tickFamilyTrust` |
 | `js/engine/assets_engine.js` | Hartanah, pelaburan, pasaran global, koleksi & lelongan | `AssetsEngine` (`generateYearlyMarket`, `checkCollectibleEligibility`, `buyCollectible`, `resolveCollectibleAuction`, `maintainCollectionItem`) |
 | `js/engine/relationships.js` | Keluarga, pasangan, cincin, kahwin/kahwin lompat, perceraian | `Relationships` (`buyRing`, `interactPartner`, `elope`) |
-| `js/engine/security_threats.js` | Pengawal Peribadi (5 thn), Seni Pertahankan Diri (1x/thn), Ugutan, Buang Anak | `SecurityThreats` (`hireBodyguard`, `trainMartialArts`, `disownChild`, `investigateThreat`, `tickYearlySecurity`) |
-| `js/engine/education_career.js` | Sekolah, universiti, biasiswa, kerjaya & kenaikan pangkat | `EduCareerEngine` |
+| `js/engine/security_threats.js` | Pengawal Peribadi (5 thn), Seni Pertahankan Diri (1x/thn), Ugutan, Buang & Pujuk Anak | `SecurityThreats` (`hireBodyguard`, `trainMartialArts`, `disownChild`, `reconcileDisownedChild`, `investigateThreat`, `tickYearlySecurity`) |
+| `js/engine/education_career.js` | Sekolah, universiti, PhD (had maks 8 thn & gugur taraf jika PNGK < 2.0), biasiswa, kerjaya | `EduCareerEngine` |
 | `js/engine/health_medical.js` | Penyakit, rawatan klinik (had 1x/thn via `clinicLastTreatedAge`, tiada pemeriksaan kesihatan), MC | `HealthMedicalEngine` (`treatIllness`, `requestMedicalLeave`) |
 | `js/engine/loans_engine.js` | Pinjaman bank, lintah darat & hutang generasi | `LoansEngine` |
 | `js/engine/prison_fugitive.js` | Penjara, hukuman, cubaan lari & status buruan | `PrisonFugitive` |
-| `js/engine/special_modes_engine.js` | Mod khas (Mafia, Politik, Selebriti, Atlet, dll.) | `SpecialModesEngine` |
 | `js/engine/karma_endings.js` | Karma, populariti, haba polis, stres & pengakhiran | `KarmaEndings` |
 | `js/engine/dynasty.js` | Reputasi dinasti & rekod merentas generasi | `Dynasty` |
 | `js/engine/character_status.js` | Gelaran kehormat & ringkasan status watak | `CharacterStatus` (`getDisplayNameWithTitles`) |
 | `js/services/ai_narrator.js` | Penjana naratif AI pilihan (fallback tempatan) | `AINarrator` |
 | `src/services/firebase.js` | Auth Google & Cloud Sync Slot ke Firestore | `FirebaseService` |
-| `js/data/*.js` | Bank data statik (negara, peristiwa, drama, aktiviti, aset, kerjaya, pendidikan, sosial, mod khas, petikan) | `COUNTRIES`, `GAME_EVENTS`, `LIFE_EVENTS`, `RelationshipDramaData`, `ActivitiesData`, `ActivitiesDeck`, `AssetsData`, `CareersData`, `EducationData`, `SocialMedia`, `SpecialModesData`, `Quotes` |
+| `js/data/*.js` | Bank data statik (negara, peristiwa, drama, aktiviti, aset, kerjaya, pendidikan, sosial, petikan) | `COUNTRIES`, `GAME_EVENTS`, `LIFE_EVENTS`, `RelationshipDramaData`, `ActivitiesData`, `ActivitiesDeck`, `AssetsData`, `CareersData`, `EducationData`, `SocialMedia`, `Quotes` |
 | `js/ui/app.js` | Kitaran hidup UI, `renderAll()`, pengikatan HUD & butang utama | `App` (`bindEvents`, `renderAll`, `toast`) |
 | `js/ui/modals.js` | Modal teras: peristiwa, aktiviti/jenayah, hubungan, wasiat/yayasan, keselamatan, penyata aliran tunai, slot simpanan | `Modals` (`open`, `showEvent`, `showActivities`, `showRelationships`, `showWasiatModal`, `showSecurityThreatsModal`, `showCashFlowStatementModal`, `showSaveSlotsModal`) |
 | `js/ui/modals_assets.js` | Hab Aset, pasaran tempatan/global, lelongan koleksi | `AssetModals` (`showHub`, `showAssets`, `showCollectibleAuctionModal`) |
 | `js/ui/modals_legacy.js` | Render Dek Aktiviti dinamik & legasi keluarga | `LegacyModals` (`renderDynamicActivities`, `bindDynamicActivities`, `showFamilyLegacy`) |
 | `js/ui/modals_career.js` | Hab Pendidikan & Kerjaya | `CareerModals` |
 | `js/ui/modals_prison.js` | Hab Penjara & Buruan | `PrisonModals` |
-| `js/ui/modals_modes.js` | Papan pemuka mod kerjaya/kehidupan | `ModeModals` |
-| `js/ui/modals_special_modes.js` | Modal interaksi mod khas & sindiket | `SpecialModeModals` |
+| `js/ui/modals_modes.js` | Hab Laman Sosial & Ringkasan Legasi | `ModeModals` |
 
 ---
 
@@ -50,8 +48,8 @@
   - Listener di `js/ui/app.js` (`#char-wealth-box`) -> memanggil `Modals.showCashFlowStatementModal('all')` (`js/ui/modals.js:2027`).
 - **Modal Aktiviti & Dunia:**
   - Pembuka: `Modals.showActivities(subTab)` (`js/ui/modals.js`).
-  - Tab **Dek Aktiviti (`'deck'`)**: dirender oleh `LegacyModals.renderDynamicActivities()` (`js/ui/modals_legacy.js`) dengan penapis `.act-cat-filter` (**Semua**, **Sosial**, dll.) — 100% bebas aktiviti gelap/Mafia.
-  - Tab **Jenayah (`'crime'`)**: dirender dalam `Modals.showActivities('crime')` (`js/ui/modals.js`), menempatkan kad **Sindiket Mafia** (`#act-join-mafia`) + semua aktiviti gelap (`crime-btn` & `dark-deck-btn`) dengan kaunter percubaan kongsi `0/3`.
+  - Tab **Dek Aktiviti (`'deck'`)**: dirender oleh `LegacyModals.renderDynamicActivities()` (`js/ui/modals_legacy.js`) dengan penapis `.act-cat-filter` (**Semua**, **Sosial**, dll.) — 100% bebas aktiviti gelap.
+  - Tab **Jenayah (`'crime'`)**: dirender dalam `Modals.showActivities('crime')` (`js/ui/modals.js`), menempatkan semua aktiviti gelap (`crime-btn` & `dark-deck-btn`) dengan kaunter percubaan kongsi `0/3`.
 - **Tabung Yayasan Keluarga & Laporan Pengurus Dana:**
   - Pembuka: `Modals.showWasiatModal()` (`js/ui/modals.js:2277`), memaparkan panel Yayasan & kad laporan `ft.latestFundReport` (`modals.js:2496`).
 - **Modal Keselamatan & Ancaman:**
@@ -69,7 +67,7 @@
   2. `_ageUpCore()` menaikkan `age`/`year`, memanggil `GameState.resetAnnualCashFlow(s)`, dan mereset bendera tahunan: `cultureVisitedThisYear`, `scholarshipIvUsedThisYear`, `hospitalVisitedThisYear`, `collectibleAcquisitionsThisYear`, `jobAppsThisYear`, `jobActionsUsedThisYear`, `stoleMoneyIdsThisYear`, `askedMoneyCountThisYear`, `yearlyActions`, serta `martialArtsTrainedThisYear` (dalam `SecurityThreats.tickYearlySecurity`).
   3. Menjalankan `SecurityThreats.tickYearlySecurity`, `LegalInheritanceEngine.tickYearlyLegal` & `tickFamilyTrust`, `AssetsEngine.generateYearlyMarket`, `_processImmigrationRenewal`, dan memilih peristiwa tahunan (`_pickYearlyEvent`).
 - **Mutasi Tunai (`money` & `GameState.logCashFlow`):**
-  - Fail yang mengubah `s.money`: `simulation.js`, `legalInheritanceEngine.js`, `assets_engine.js`, `relationships.js`, `security_threats.js`, `education_career.js`, `loans_engine.js`, `special_modes_engine.js`, `activities_deck.js`, `life_events.js`, `relationshipDramaData.js`, `social_media.js`, `events.js`, `state.js`.
+  - Fail yang mengubah `s.money`: `simulation.js`, `legalInheritanceEngine.js`, `assets_engine.js`, `relationships.js`, `security_threats.js`, `education_career.js`, `loans_engine.js`, `activities_deck.js`, `life_events.js`, `relationshipDramaData.js`, `social_media.js`, `events.js`, `state.js`.
   - Peraturan: Panggil `GameState.logCashFlow(s, delta, label, category)` **selepas** `s.money` dikemas kini; had `state.cashFlowLog` ialah **150 rekod**. `Sim.resolveEventChoice` turut menangkap mutasi tunai popup secara automatik jika belum direkod.
 - **Watak Baharu & Sambung Generasi (`js/engine/state.js`):**
   - `GameState.newCharacter()` mereset state penuh termasuk `cashFlowLog: []`, `recentPopupIds: []`, `collectibleAcquisitionsThisYear: 0`.

@@ -162,9 +162,10 @@ window.LegacyModals = {
       { id: 'ALL', label: 'Semua', icon: '✨' }
     ];
     const curFilter = this._activeCatFilter || 'ALL';
-    const filterDef = filterDefs.find(f => f.id === curFilter) || filterDefs[0];
+    const visibleFilterDefs = filterDefs.filter(f => f && f.id !== 'rare' && f.label !== 'Peluang Terhad');
+    const filterDef = visibleFilterDefs.find(f => f.id === curFilter) || visibleFilterDefs[0];
 
-    const filterPillsHtml = filterDefs.map(f => `
+    const filterPillsHtml = visibleFilterDefs.map(f => `
       <button type="button" class="tab-pill act-cat-filter ${f.id === curFilter ? 'active' : ''}" data-act-cat="${f.id}">
         ${f.icon} ${Utils.escapeHtml(f.label)}
       </button>
@@ -182,7 +183,7 @@ window.LegacyModals = {
 
     const deckActivities = (s.yearlyDeck || [])
       .map(id => ActivitiesDeck.POOL.find(a => a.id === id))
-      .filter(Boolean);
+      .filter(a => a && !a.isRare && a.category !== 'Peluang Terhad');
 
     const filtered = deckActivities.filter(act => {
       if (curFilter === 'ALL') return true;
@@ -214,15 +215,14 @@ window.LegacyModals = {
       }
 
       return `
-        <button type="button" class="action-item deck-act-btn ${act.isRare ? 'rare-activity' : ''} ${done ? 'act-done-card' : ''}" data-deck-id="${act.id}" ${done || noEnergy || inPrison ? 'disabled' : ''}>
+        <button type="button" class="action-item deck-act-btn ${done ? 'act-done-card' : ''}" data-deck-id="${act.id}" ${done || noEnergy || inPrison ? 'disabled' : ''}>
           <span class="ai-icon">${act.icon}</span>
           <span class="ai-content">
             <span class="ai-title">
               ${Utils.escapeHtml(act.title)}
-              ${act.isRare ? '<span class="rare-gold-tag">🌟 PELUANG TERHAD</span>' : ''}
             </span>
             <span class="ai-desc">
-              <span class="cat-badge ${act.isRare ? 'rare' : ''}">${Utils.escapeHtml(act.category || act.cat)}</span>
+              <span class="cat-badge">${Utils.escapeHtml(act.category || act.cat)}</span>
               ${boostObj ? `<span class="cat-badge synergy">${boostObj.icon} Serasi ${Utils.escapeHtml(boostObj.name)}</span>` : ''}
               <br/>${Utils.escapeHtml(descText)}
             </span>
@@ -296,27 +296,6 @@ window.LegacyModals = {
         const res = ActivitiesDeck.rerollDeck();
         App.toast(res.msg, res.ok ? 'culture' : 'error');
         if (typeof onRefresh === 'function') onRefresh();
-      });
-    }
-
-    const deckJoinMafia = document.getElementById('deck-join-mafia');
-    if (deckJoinMafia) {
-      deckJoinMafia.addEventListener('click', () => {
-        const res = Sim.applyToJoinMafia(GameState.current);
-        App.toast(res.msg, res.ok ? 'success' : 'error');
-        App.renderAll();
-        if (res.ok && window.SpecialModeModals) {
-          SpecialModeModals.showDashboard();
-        } else if (typeof onRefresh === 'function') {
-          onRefresh();
-        }
-      });
-    }
-
-    const deckOpenMafia = document.getElementById('deck-open-mafia-panel');
-    if (deckOpenMafia) {
-      deckOpenMafia.addEventListener('click', () => {
-        if (window.SpecialModeModals) SpecialModeModals.showDashboard();
       });
     }
 

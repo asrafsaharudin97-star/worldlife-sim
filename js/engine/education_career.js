@@ -834,18 +834,39 @@ window.EduCareerEngine = {
     st.yearsCompleted += 1;
     ed.uniYearsLeft = Math.max(0, st.totalYears - st.yearsCompleted);
 
+    const MAX_STUDY_YEARS = 8;
+
+    // Had maksimum 8 tahun: jika PNGK masih < 2.0, gagal & digugurkan taraf secara automatik
+    if (st.yearsCompleted >= MAX_STUDY_YEARS && st.currentCgpa < 2.0) {
+      const failedName = st.institution || 'program pengajian';
+      ed.activeStudy = null;
+      ed.uniYearsLeft = 0;
+      ed.currentCgpa = null;
+      ed.studiedThisYear = false;
+      ed.stage = ed.hasDegree ? 'graduated' : (ed.hasHighSchool ? 'highschool_done' : 'dropped_out');
+      if (window.KarmaEndings) KarmaEndings.adjustAlignment({ stress: 15 });
+      GameState.adjustStats({ happiness: -15 });
+      GameState.addJournalEntry(
+        `🚫 Pengajian anda di ${failedName} telah mencapai had maksimum 8 tahun dengan PNGK di bawah 2.0 (${st.currentCgpa.toFixed(2)}). Anda dikira gagal dan digugurkan taraf daripada program pengajian.`,
+        'warning'
+      );
+      return true;
+    }
+
     // Semak Amaran Akademik jika PNGK < 2.00
     if (st.currentCgpa < 2.0) {
       st.academicWarningCount = (st.academicWarningCount || 0) + 1;
-      if (st.academicWarningCount >= 2 && !didStudy) {
-        st.totalYears += 1;
+      const hitEndWithLowGpa = st.yearsCompleted >= st.totalYears;
+      if ((st.academicWarningCount >= 2 && !didStudy) || hitEndWithLowGpa) {
+        st.totalYears = Math.min(MAX_STUDY_YEARS, Math.max(st.totalYears + 1, st.yearsCompleted + 1));
         ed.uniYearsLeft = Math.max(1, st.totalYears - st.yearsCompleted);
         if (window.KarmaEndings) KarmaEndings.adjustAlignment({ stress: 10 });
         GameState.adjustStats({ happiness: -10 });
         GameState.addJournalEntry(
-          `⚠️ Amaran Akademik Kritikal: PNGK anda (${st.currentCgpa.toFixed(2)}) kekal di bawah 2.00 akibat tidak mengulang kaji — anda gagal dan terpaksa mengulang 1 tahun pengajian!`,
+          `⚠️ Amaran Akademik Kritikal: PNGK anda (${st.currentCgpa.toFixed(2)}) masih di bawah 2.00 — anda terpaksa mengulang 1 tahun pengajian (Tahun ${st.yearsCompleted}/${MAX_STUDY_YEARS} maks).`,
           'warning'
         );
+        if (hitEndWithLowGpa) return true;
       } else {
         GameState.addJournalEntry(
           `⚠️ Amaran Akademik: PNGK anda jatuh di bawah 2.00 (${st.currentCgpa.toFixed(2)})! Sila tekan "📖 Belajar / Ulang Kaji" setiap tahun atau anda berisiko gagal dan mengulang tahun.`,
@@ -894,12 +915,12 @@ window.EduCareerEngine = {
     // Tamat pengajian!
     if (st.yearsCompleted >= st.totalYears) {
       const prog = EducationData.PROGRAMS.find(p => p.id === st.level);
-      // Ujian Viva PhD
-      if (st.level === 'phd') {
+      // Ujian Viva PhD (hanya lanjutkan jika belum mencapai had maksimum 8 tahun)
+      if (st.level === 'phd' && st.yearsCompleted < MAX_STUDY_YEARS) {
         const vivaPass = Utils.chance(0.82 + (s.stats.smarts / 500));
         if (!vivaPass) {
-          st.totalYears += 1;
-          ed.uniYearsLeft = 1;
+          st.totalYears = Math.min(MAX_STUDY_YEARS, st.totalYears + 1);
+          ed.uniYearsLeft = Math.max(1, st.totalYears - st.yearsCompleted);
           if (window.KarmaEndings) KarmaEndings.adjustAlignment({ stress: 12 });
           GameState.addJournalEntry(
             `🎓 Ujian Viva PhD: Panel pemeriksa meminta pindaan besar tesis anda — pengajian disambung 1 tahun lagi!`,
@@ -1308,17 +1329,6 @@ window.EduCareerEngine = {
   // --------------------------------------------------------------------------
   getActiveRoleLock(s) {
     if (!s) return { locked: false, roleName: '', type: null };
-    if (s.activeSpecialMode && window.SpecialModesEngine) {
-      const info = SpecialModesEngine.getActiveInfo(s);
-      if (info) {
-        return {
-          locked: true,
-          roleName: `${info.rank.title} (${info.def.title})`,
-          shortName: info.def.shortLabel,
-          type: 'special_mode'
-        };
-      }
-    }
     if (s.job) {
       return {
         locked: true,

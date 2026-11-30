@@ -8,15 +8,7 @@ window.ModeModals = {
   // 1. ALIH HALUAN MOD KHAS (Jika dipanggil dari mana-mana rujukan lama)
   // --------------------------------------------------------------------------
   showLifeModes() {
-    const s = GameState.current;
-    if (!s || (s.prison && s.prison.inPrison) || !s.activeSpecialMode) {
-      if (window.Modals && Modals.close) Modals.close(true);
-      return;
-    }
-    if (window.SpecialModeModals) {
-      SpecialModeModals.showDashboard();
-      return;
-    }
+    if (window.Modals && Modals.close) Modals.close(true);
   },
 
   // --------------------------------------------------------------------------

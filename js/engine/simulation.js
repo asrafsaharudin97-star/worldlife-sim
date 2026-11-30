@@ -508,9 +508,6 @@ window.Sim = {
     if (s.age >= 15 && window.EduCareerEngine && EduCareerEngine.generateYearlyJobMarket) {
       EduCareerEngine.generateYearlyJobMarket(s, { force: true });
     }
-    if (window.SpecialModesEngine && SpecialModesEngine.tickYearlySpecialMode) {
-      SpecialModesEngine.tickYearlySpecialMode(s);
-    }
     if (window.HealthMedicalEngine && HealthMedicalEngine.tickYearlyHealth) {
       HealthMedicalEngine.tickYearlyHealth(s, c);
     }
@@ -1685,33 +1682,9 @@ window.Sim = {
       if (legEv) return legEv;
     }
 
-    // 0. Jemputan Sindiket Mafia (jika pemain aktif dalam jenayah: >= 3 jenayah berjaya / reputasi gelap tinggi)
-    if (window.SpecialModesEngine && SpecialModesEngine.maybeTriggerMafiaRecruitmentEvent) {
-      const mafiaEv = SpecialModesEngine.maybeTriggerMafiaRecruitmentEvent(s);
-      if (mafiaEv) return mafiaEv;
-    }
-
-    // 0B. Tawaran "Peluang Sekali Seumur Hidup" Mod Khas (Umur 14+, tiada menu statik!)
-    if (window.SpecialModesEngine && SpecialModesEngine.maybeTriggerLifetimeOffer) {
-      const offerEv = SpecialModesEngine.maybeTriggerLifetimeOffer(s);
-      if (offerEv) return offerEv;
-    }
-
-    // 0A. Risiko Berterusan "Burn Notice" Bekas Perisik (8–12% setahun)
-    if (window.SpecialModesEngine && SpecialModesEngine.maybeTriggerBurnNoticeEvent) {
-      const bnEv = SpecialModesEngine.maybeTriggerBurnNoticeEvent(s);
-      if (bnEv) return bnEv;
-    }
-
     // 0A1. Haba Polis > 70%: Risiko Dibuang Kerja (Nego 50/50) atau Ditangkap Polis (Rasuah 50/50, Lari 50/50, Penjara)
     const heatEv = this._maybeTriggerHighPoliceHeatEvent(s, c);
     if (heatEv) return heatEv;
-
-    // 0A2. Krisis Mod Khas Mengejut pada Age-Up (15%–25% peluang setahun)
-    if (window.SpecialModesEngine && SpecialModesEngine.maybeTriggerYearlyCrisisEvent) {
-      const spCrisis = SpecialModesEngine.maybeTriggerYearlyCrisisEvent(s);
-      if (spCrisis) return spCrisis;
-    }
 
     // 0B. Red Flag / Jodoh Sejati Terbongkar daripada Aplikasi Sesi Date
     if (window.SocialMedia) {
@@ -2425,7 +2398,7 @@ window.Sim = {
   buildBlackmailEvent(s) {
     if (!s || !s.alive || (s.prison && s.prison.inPrison)) return null;
     if (!Array.isArray(s.secrets) || s.secrets.length === 0) return null;
-    const eligible = s.secrets.filter(sec => sec && !sec.exposed && !sec.resolved && ((s.age || 0) - (sec.ageCreated || 0)) >= 2);
+    const eligible = s.secrets.filter(sec => sec && !sec.exposed && !sec.resolved && sec.type !== 'mafia_tie' && ((s.age || 0) - (sec.ageCreated || 0)) >= 2);
     if (eligible.length === 0) return null;
     eligible.sort((a, b) => (a.ageCreated || 0) - (b.ageCreated || 0));
     const sec = eligible[0];
@@ -4011,8 +3984,7 @@ window.Sim = {
     const karmaBoost = karma < 0 ? Math.min(0.18, Math.abs(karma) * 0.002) : 0;
     const crimeBoost = Math.min(0.22, record * 0.06 + crimes * 0.03);
     const passProb = Math.min(0.75, 0.28 + karmaBoost + crimeBoost);
-    if (Utils.chance(passProb) && window.SpecialModesEngine) {
-      SpecialModesEngine.enterMode(st, 'mafia');
+    if (false) {
       GameState.addJournalEntry(
         '🕶️ UJIAN KESETIAAN LULUS! Anda berjaya meyakinkan ketua sindiket dan rasmi diterima menyertai Sindiket Mafia!',
         'milestone'

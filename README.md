@@ -10,12 +10,8 @@ Bila watak anda **berhijrah ke negara lain**, segalanya akan berubah secara auto
 
 ## Apa Yang Menarik?
 - **Semua 195 Negara Berdaulat:** Mata wang sebenar, tangga cukai, pengganda gaji, taraf kos sara hidup, kualiti kesihatan, format nama tempatan, laluan Visa → PR → Warganegara, dan koleksi Cop Pasport.
-- **10 Mod Khas "Peluang Sekali Seumur Hidup" (Tiada Menu Statik):**
-  - Ditawarkan secara rawak sekali seumur hidup semasa `+Umur` (termasuk peluang jarang 2–4% untuk **Lahir Sebagai Kerabat Diraja** di negara beraja). Kalau anda tolak atau keluar daripada mod ini, ia akan terkunci terus sepanjang hayat watak tersebut!
-  - Merangkumi **Politik & Kepimpinan**, **Usahawan & CEO**, **Jerung Pasaran (Pengurus Dana)**, **Selebriti & Content Creator**, **Atlet Pro & E-Sukan**, **Sindiket & Mafia**, **Pertubuhan Rahsia / Kultus**, **Perisik Rahsia** (lengkap dengan misi sulit di 195 negara & *Burn Notice*), **Kerabat Diraja**, dan **Pengembara & Pemburu Rekod Dunia** (rekod negara unik yang dilawati daripada 195 negara).
-  - Papan aksi tahunan tanpa pengulangan, dilema bercabang, dan **Amaran Risiko Keluar** yang realistik (*Wang Cuci Tangan*, *Burn Notice*, *Lucut Gelaran*, Perbicaraan Mahkamah *Insider Trading*, dan lain-lain).
 - **Kunci Peranan Ketat & Cari Kerja Yang Betul-Betul Mencabar:**
-  - **Wajib Letak Jawatan Dahulu:** Kena berhenti daripada kerja semasa atau Mod Khas dahulu sebelum boleh memohon kerja baharu.
+  - **Wajib Letak Jawatan Dahulu:** Kena berhenti daripada kerja semasa dahulu sebelum boleh memohon kerja baharu.
   - **Saringan 2 Peringkat Yang Kompetitif:** Had maksimum 5 permohonan setahun, saringan CV berpemberat (5–85%, tak pernah 100%) lengkap dengan 12 senario HR tolak atau *ghosting* yang cukup realistik, diikuti sesi Temuduga Kerja yang sengit.
 - **Pendidikan Sepanjang Hayat (Sampai PhD & Gelaran `Dr.`) & 79 Kerjaya:**
   - Boleh belajar sepenuh masa atau separuh masa dalam 10 bidang sehingga ke peringkat PhD, kumpul 28 sijil profesional mengikut bidang, dan panjat tangga kenaikan pangkat secara dinamik.
