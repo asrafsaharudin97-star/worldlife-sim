@@ -2030,7 +2030,8 @@ window.Modals = {
       keluarga: 'Keluarga & Pendidikan',
       guaman: 'Guaman & Saman',
       yayasan: 'Yayasan & Proksi',
-      gaya_hidup: 'Gaya Hidup & Acara',
+      gaya_hidup: 'Gaya Hidup & Budaya',
+      budaya: 'Budaya & Acara',
       cukai: 'Cukai & Imigresen',
       lain: 'Lain-lain'
     };
@@ -4975,8 +4976,7 @@ window.Modals = {
     const illnesses = Array.isArray(s.illnesses) ? s.illnesses : [];
     const pubCostInfo = HealthMedicalEngine.getTreatmentCost(s, inPrison ? 'prison' : 'public');
     const privCostInfo = HealthMedicalEngine.getTreatmentCost(s, 'private');
-    const checkupCostInfo = HealthMedicalEngine.getTreatmentCost(s, inPrison ? 'prison' : 'checkup');
-    const checkupDone = Boolean(s.yearlyActions && s.yearlyActions.healthCheckup);
+    const treatedThisYear = s.clinicLastTreatedAge === s.age;
     const canTakeMc = HealthMedicalEngine.hasLegitimateJob(s) && illnesses.length > 0;
     const mcLeft = Math.max(0, HealthMedicalEngine.MAX_MC_PER_YEAR - (s.mcCountThisYear || 0));
 
@@ -5001,30 +5001,30 @@ window.Modals = {
               </div>
               <div class="action-list">
                 ${inPrison ? `
-                  <button type="button" class="action-item hosp-treat-btn" data-ill-id="${ill.id}" data-tier="prison">
+                  <button type="button" class="action-item hosp-treat-btn ${treatedThisYear ? 'act-done-card' : ''}" data-ill-id="${ill.id}" data-tier="prison" ${treatedThisYear ? 'disabled' : ''}>
                     <span class="ai-icon">🏥</span>
                     <span class="ai-content">
-                      <span class="ai-title">Rawatan Klinik Penjara</span>
-                      <span class="ai-desc">Pemeriksaan asas dan ubat tahan sakit daripada pegawai perubatan penjara</span>
+                      <span class="ai-title">${treatedThisYear ? '✓ Rawatan Tahun Ini Telah Digunakan' : 'Rawatan Klinik Penjara'}</span>
+                      <span class="ai-desc">Rawatan asas dan ubat tahan sakit daripada pegawai perubatan penjara</span>
                     </span>
-                    <span class="ai-right free">PERCUMA</span>
+                    <span class="ai-right free">${treatedThisYear ? 'Had 1x/Thn' : 'PERCUMA'}</span>
                   </button>
                 ` : `
-                  <button type="button" class="action-item hosp-treat-btn" data-ill-id="${ill.id}" data-tier="public">
+                  <button type="button" class="action-item hosp-treat-btn ${treatedThisYear ? 'act-done-card' : ''}" data-ill-id="${ill.id}" data-tier="public" ${treatedThisYear ? 'disabled' : ''}>
                     <span class="ai-icon">🏥</span>
                     <span class="ai-content">
-                      <span class="ai-title">Rawatan Klinik / Hospital Kerajaan</span>
+                      <span class="ai-title">${treatedThisYear ? '✓ Rawatan Tahun Ini Telah Digunakan' : 'Rawatan Klinik / Hospital Kerajaan'}</span>
                       <span class="ai-desc">Rawatan bersubsidi oleh doktor bertauliah dengan kos mampu milik</span>
                     </span>
-                    <span class="ai-right cost">${fmtCost(pubCostInfo)}</span>
+                    <span class="ai-right cost">${treatedThisYear ? 'Had 1x/Thn' : fmtCost(pubCostInfo)}</span>
                   </button>
-                  <button type="button" class="action-item hosp-treat-btn" data-ill-id="${ill.id}" data-tier="private">
+                  <button type="button" class="action-item hosp-treat-btn ${treatedThisYear ? 'act-done-card' : ''}" data-ill-id="${ill.id}" data-tier="private" ${treatedThisYear ? 'disabled' : ''}>
                     <span class="ai-icon">🩺</span>
                     <span class="ai-content">
-                      <span class="ai-title">Hospital Pakar Swasta</span>
+                      <span class="ai-title">${treatedThisYear ? '✓ Rawatan Tahun Ini Telah Digunakan' : 'Hospital Pakar Swasta'}</span>
                       <span class="ai-desc">Rawatan pakar menyeluruh dengan peralatan moden untuk penyakit sederhana &amp; kritikal</span>
                     </span>
-                    <span class="ai-right cost">${fmtCost(privCostInfo)}</span>
+                    <span class="ai-right cost">${treatedThisYear ? 'Had 1x/Thn' : fmtCost(privCostInfo)}</span>
                   </button>
                 `}
               </div>
@@ -5059,18 +5059,6 @@ window.Modals = {
             </button>
           </div>
         ` : ''}
-
-        <div class="section-heading">🩺 Penjagaan Kesihatan Berkala</div>
-        <div class="action-list">
-          <button type="button" class="action-item ${checkupDone ? 'act-done-card' : ''}" id="hosp-checkup-btn" ${checkupDone ? 'disabled' : ''}>
-            <span class="ai-icon">🩺</span>
-            <span class="ai-content">
-              <span class="ai-title">Pemeriksaan Kesihatan</span>
-              <span class="ai-desc">${checkupDone ? 'Selesai tahun ini' : 'Jalani pemeriksaan berkala untuk mengekalkan tahap kesihatan badan'}</span>
-            </span>
-            <span class="ai-right cost">${checkupDone ? 'Selesai Tahun Ini' : fmtCost(checkupCostInfo)}</span>
-          </button>
-        </div>
       `
     });
 
@@ -5088,16 +5076,6 @@ window.Modals = {
       hospMcBtn.addEventListener('click', () => {
         const res = HealthMedicalEngine.requestMedicalLeave(s);
         App.toast(res.msg, res.fired ? 'error' : res.warning ? 'culture' : (res.ok ? 'success' : 'error'));
-        App.renderAll();
-        this.showHospitalModal();
-      });
-    }
-
-    const checkupBtn = document.getElementById('hosp-checkup-btn');
-    if (checkupBtn) {
-      checkupBtn.addEventListener('click', () => {
-        const res = HealthMedicalEngine.doHealthCheckup(s);
-        App.toast(res.msg, res.ok ? 'success' : 'error');
         App.renderAll();
         this.showHospitalModal();
       });

@@ -23,7 +23,7 @@
 | `js/engine/relationships.js` | Keluarga, pasangan, cincin, kahwin/kahwin lompat, perceraian | `Relationships` (`buyRing`, `interactPartner`, `elope`) |
 | `js/engine/security_threats.js` | Pengawal Peribadi (5 thn), Seni Pertahankan Diri (1x/thn), Ugutan, Buang Anak | `SecurityThreats` (`hireBodyguard`, `trainMartialArts`, `disownChild`, `investigateThreat`, `tickYearlySecurity`) |
 | `js/engine/education_career.js` | Sekolah, universiti, biasiswa, kerjaya & kenaikan pangkat | `EduCareerEngine` |
-| `js/engine/health_medical.js` | Penyakit, rawatan, kesihatan mental/fizikal | `HealthMedicalEngine` |
+| `js/engine/health_medical.js` | Penyakit, rawatan klinik (had 1x/thn via `clinicLastTreatedAge`, tiada pemeriksaan kesihatan), MC | `HealthMedicalEngine` (`treatIllness`, `requestMedicalLeave`) |
 | `js/engine/loans_engine.js` | Pinjaman bank, lintah darat & hutang generasi | `LoansEngine` |
 | `js/engine/prison_fugitive.js` | Penjara, hukuman, cubaan lari & status buruan | `PrisonFugitive` |
 | `js/engine/special_modes_engine.js` | Mod khas (Mafia, Politik, Selebriti, Atlet, dll.) | `SpecialModesEngine` |

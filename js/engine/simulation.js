@@ -3312,6 +3312,9 @@ window.Sim = {
     if (s.money < cost) return { ok: false, msg: `Perlukan ${Utils.formatMoney(cost, s.countryId)} untuk keahlian gim & peralatan senaman.` };
 
     s.money -= cost;
+    if (cost > 0 && window.GameState && GameState.logCashFlow) {
+      GameState.logCashFlow(s, -cost, 'Gaya Hidup: Bersenam & Joging', 'gaya_hidup');
+    }
     s.yearlyActions.gym = true;
     const stressDrop = Utils.randInt(8, 12);
     const healthGain = Utils.randInt(6, 10);
@@ -3344,6 +3347,9 @@ window.Sim = {
     if (s.money < cost) return { ok: false, msg: `Perlukan ${Utils.formatMoney(cost, s.countryId)} untuk pakej bercuti & rehat.` };
 
     s.money -= cost;
+    if (cost > 0 && window.GameState && GameState.logCashFlow) {
+      GameState.logCashFlow(s, -cost, 'Gaya Hidup: Bercuti & Berehat', 'gaya_hidup');
+    }
     s.yearlyActions.vacationRest = true;
     const stressDrop = Utils.randInt(20, 35);
     const hapGain = Utils.randInt(12, 18);
@@ -3370,6 +3376,9 @@ window.Sim = {
     if (s.money < fee) return { ok: false, msg: `Perlukan ${Utils.formatMoney(fee, s.countryId)} untuk yuran sesi kaunseling & terapi.` };
 
     s.money -= fee;
+    if (fee > 0 && window.GameState && GameState.logCashFlow) {
+      GameState.logCashFlow(s, -fee, 'Gaya Hidup: Kaunseling & Terapi', 'gaya_hidup');
+    }
     s.yearlyActions.counselingTherapy = true;
     const stressDrop = Utils.randInt(25, 40);
     s.alignment.stress = Utils.clamp((s.alignment.stress || 0) - stressDrop, 0, 100);
@@ -3432,7 +3441,12 @@ window.Sim = {
     }
     s.cultureVisitedThisYear = true;
     s.yearlyActions[act.id] = true;
-    if (!parentCovers) s.money -= act.cost;
+    if (!parentCovers && act.cost > 0) {
+      s.money -= act.cost;
+      if (window.GameState && GameState.logCashFlow) {
+        GameState.logCashFlow(s, -act.cost, `Budaya: ${act.title}`, 'gaya_hidup');
+      }
+    }
     GameState.adjustStats(act.effects);
     GameState.addJournalEntry(`${act.icon} ${act.title} (${c.name}): ${act.desc}`, 'culture');
     GameState.save();

@@ -530,6 +530,7 @@ window.GameState = {
     if (typeof s.collectibleAcquisitionsThisYear !== 'number' || Number.isNaN(s.collectibleAcquisitionsThisYear)) s.collectibleAcquisitionsThisYear = 0;
     if (typeof s.studentLoan !== 'number' || Number.isNaN(s.studentLoan)) s.studentLoan = Math.max(0, Math.round((s.education && s.education.educationLoan) || 0));
     if (typeof s.hospitalVisitedThisYear !== 'boolean') s.hospitalVisitedThisYear = false;
+    if (typeof s.clinicLastTreatedAge !== 'number') s.clinicLastTreatedAge = null;
     if (typeof s.hasTakenFoundation !== 'boolean') s.hasTakenFoundation = false;
     if (!Array.isArray(s.recentPopupIds)) s.recentPopupIds = [];
     if (!Array.isArray(s.secrets)) s.secrets = [];

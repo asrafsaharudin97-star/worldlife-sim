@@ -41,6 +41,7 @@ window.HealthMedicalEngine = {
     if (typeof s.mcCountThisYear !== 'number') s.mcCountThisYear = 0;
     if (typeof s.mcTotalInJob !== 'number') s.mcTotalInJob = 0;
     if (typeof s.mcWarnings !== 'number') s.mcWarnings = 0;
+    if (typeof s.clinicLastTreatedAge !== 'number') s.clinicLastTreatedAge = null;
   },
 
   resetJobMcStats(s) {
@@ -150,7 +151,7 @@ window.HealthMedicalEngine = {
     const parentCovers = s.age < 18 && window.GameState && GameState.hasLivingParent(s);
     if (parentCovers) return { cost: 0, parentCovers: true };
 
-    const baseUsd = tier === 'private' ? 850 : tier === 'checkup' ? 95 : 140;
+    const baseUsd = tier === 'private' ? 850 : 140;
     return {
       cost: Utils.usdToLocal(baseUsd, s.countryId),
       parentCovers: false
@@ -160,6 +161,9 @@ window.HealthMedicalEngine = {
   treatIllness(s, illnessId, tier) {
     if (!s) return { ok: false, msg: 'Keadaan watak tidak sah.' };
     this.ensureFields(s);
+    if (s.clinicLastTreatedAge === s.age) {
+      return { ok: false, msg: 'Anda sudah mendapatkan rawatan klinik tahun ini. Sila cuba lagi tahun hadapan.' };
+    }
     const inPrison = Boolean(s.prison && s.prison.inPrison);
     if (inPrison && tier !== 'prison') {
       return { ok: false, msg: 'Anda hanya dibenarkan mendapatkan rawatan asas di Klinik Penjara semasa dalam tahanan.' };
@@ -174,7 +178,13 @@ window.HealthMedicalEngine = {
       return { ok: false, msg: `Baki tidak mencukupi — perlukan ${Utils.formatMoney(cost, s.countryId)}.` };
     }
 
-    if (!parentCovers && cost > 0) s.money -= cost;
+    if (!parentCovers && cost > 0) {
+      s.money -= cost;
+      if (window.GameState && GameState.logCashFlow) {
+        GameState.logCashFlow(s, -cost, `Rawatan Klinik: ${ill.name}`, 'gaya_hidup');
+      }
+    }
+    s.clinicLastTreatedAge = s.age;
 
     // Kadar kesembuhan tersembunyi (tiada % pada UI)
     let cureChance = 0.75;
@@ -212,31 +222,6 @@ window.HealthMedicalEngine = {
     );
     GameState.save();
     return { ok: true, cured: false, msg: `Keadaan ${ill.name} sedikit lega, tetapi masih belum sembuh sepenuhnya dan memerlukan rawatan susulan.` };
-  },
-
-  doHealthCheckup(s) {
-    if (!s) return { ok: false, msg: 'Keadaan watak tidak sah.' };
-    if (s.yearlyActions && s.yearlyActions.healthCheckup) {
-      return { ok: false, msg: 'Anda sudah menjalani pemeriksaan kesihatan tahun ini.' };
-    }
-    const inPrison = Boolean(s.prison && s.prison.inPrison);
-    const { cost, parentCovers } = this.getTreatmentCost(s, inPrison ? 'prison' : 'checkup');
-    if (!parentCovers && cost > 0 && s.money < cost) {
-      return { ok: false, msg: `Baki tidak mencukupi — perlukan ${Utils.formatMoney(cost, s.countryId)}.` };
-    }
-    if (!parentCovers && cost > 0) s.money -= cost;
-
-    if (!s.yearlyActions) s.yearlyActions = {};
-    s.yearlyActions.healthCheckup = true;
-    GameState.adjustStats({ health: inPrison ? 3 : 6, happiness: 2 });
-    GameState.addJournalEntry(
-      inPrison
-        ? '🏥 Anda menjalani pemeriksaan kesihatan asas di Klinik Penjara.'
-        : '🩺 Anda menjalani pemeriksaan kesihatan berkala di klinik dan mendapat nasihat pemakanan serta gaya hidup sihat.',
-      'health'
-    );
-    GameState.save();
-    return { ok: true, msg: 'Pemeriksaan kesihatan selesai! Tahap kesihatan anda bertambah baik.' };
   },
 
   requestMedicalLeave(s) {
