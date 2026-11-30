@@ -2448,8 +2448,55 @@ window.Sim = {
               }
               if (window.KarmaEndings) KarmaEndings.adjustAlignment({ notoriety: 18, stress: 16, karma: -6 });
               if (window.Dynasty) Dynasty.adjustReputation(-8);
-              if (sec.type === 'mafia_tie' && window.SecurityThreats && SecurityThreats.registerThreat) {
-                SecurityThreats.registerThreat(st, { targetName: 'Bekas Kenalan Sindiket', relationType: 'Sindiket', motive: 'Pendedahan rahsia kaitan mafia', complexity: 'high' });
+
+              if (sec.type === 'audit_coverup') {
+                const ft = st.familyTrust;
+                const pct = Utils.randInt(15, 25) / 100;
+                const minFine = Utils.usdToLocal(2500, st.countryId);
+                const expFine = (ft && ft.active)
+                  ? Math.max(minFine, Math.round((ft.balance || 0) * pct))
+                  : Math.max(minFine, Math.round(Math.max(0, st.money || 0) * 0.15));
+                if (ft && ft.active) {
+                  if ((ft.balance || 0) >= expFine) {
+                    ft.balance -= expFine;
+                    if (expFine > 0 && window.LegalInheritanceEngine && LegalInheritanceEngine.logTrustCashFlow) {
+                      LegalInheritanceEngine.logTrustCashFlow(st, -expFine, 'Denda Pendedahan Audit Yayasan', 'denda');
+                    }
+                  } else {
+                    const fromT = Math.max(0, Math.round(ft.balance || 0));
+                    const rem = expFine - fromT;
+                    ft.balance = 0;
+                    if (fromT > 0 && window.LegalInheritanceEngine && LegalInheritanceEngine.logTrustCashFlow) {
+                      LegalInheritanceEngine.logTrustCashFlow(st, -fromT, 'Denda Pendedahan Audit Yayasan', 'denda');
+                    }
+                    st.money -= rem;
+                    if (rem > 0 && window.GameState && GameState.logCashFlow) {
+                      GameState.logCashFlow(st, -rem, 'Denda Pendedahan Audit Yayasan', 'guaman');
+                    }
+                  }
+                  ft.lapsed = true;
+                } else {
+                  st.money -= expFine;
+                  if (expFine > 0 && window.GameState && GameState.logCashFlow) {
+                    GameState.logCashFlow(st, -expFine, 'Denda Pendedahan Audit Yayasan', 'guaman');
+                  }
+                }
+                let extraNote = '';
+                const severeAudit = Boolean((ft && (ft.auditHeat || 0) >= 4) || (st.hiddenDocumentsCount || 0) >= 2);
+                if (severeAudit && Utils.chance(0.45) && window.PrisonFugitive && PrisonFugitive.enterPrisonState) {
+                  PrisonFugitive.enterPrisonState(st, 'Pendedahan Pemalsuan Dokumen Audit', 3, 'medium');
+                  extraNote = ' Pihak berkuasa turut mendakwa anda dan menjatuhi hukuman PENJARA 3 TAHUN!';
+                  const isNonCit = Boolean(st.countryId && st.birthCountryId && st.countryId !== st.birthCountryId && st.immigrationStatus && st.immigrationStatus !== 'citizen');
+                  if (isNonCit) {
+                    st.immigrationStatus = 'revoked';
+                    st.visaExpiryAge = null;
+                    st.pendingDeportationOnRelease = true;
+                    extraNote += ' Status Visa/PR anda dibatalkan dan pengusiran pulang dijadualkan selepas tamat penjara.';
+                  }
+                }
+                const outMsg = `Rahsia dokumen audit anda terbongkar! Denda pendedahan ${fmt(expFine)} dikenakan${ft && ft.active ? ' dan Yayasan digantung sementara' : ''}.${extraNote}`;
+                GameState.addJournalEntry(`🚨 ${outMsg}`, 'warning');
+                return { outcome: outMsg };
               }
               return { outcome: 'Rahsia lama anda terbongkar! Reputasi anda terjejas dan pihak berkuasa mula memantau rapat rekod anda.' };
             }

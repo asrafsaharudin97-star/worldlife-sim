@@ -2206,7 +2206,19 @@ window.LegalInheritanceEngine = {
               if (window.PrisonFugitive && PrisonFugitive.enterPrisonState) {
                 PrisonFugitive.enterPrisonState(s, 'Pengelakan Cukai & Pemalsuan Dokumen Yayasan', 5, 'maximum');
               }
-              return `KANTOI! Dokumen yang disorokkan terbongkar oleh juruaudit kerajaan. Penalti berat ${Utils.formatMoney(heavyFine, s.countryId)} dikenakan, yayasan digantung, dan anda dijatuhi hukuman PENJARA 5 TAHUN!`;
+              let deportNote = '';
+              const isNonCitizenAbroad = Boolean(s.countryId && s.birthCountryId && s.countryId !== s.birthCountryId && s.immigrationStatus && s.immigrationStatus !== 'citizen');
+              if (isNonCitizenAbroad) {
+                s.immigrationStatus = 'revoked';
+                s.visaExpiryAge = null;
+                s.pendingDeportationOnRelease = true;
+                deportNote = ' Status Visa/PR anda dibatalkan serta-merta dan anda akan diusir pulang ke negara asal sebaik tamat hukuman penjara.';
+                GameState.addJournalEntry(
+                  '🛂🚫 Status Visa/PR anda dibatalkan serta-merta akibat sabitan pemalsuan dokumen Yayasan. Arahan pengusiran pulang akan dilaksanakan sebaik tamat hukuman penjara.',
+                  'warning'
+                );
+              }
+              return `KANTOI! Dokumen yang disorokkan terbongkar oleh juruaudit kerajaan. Penalti berat ${Utils.formatMoney(heavyFine, s.countryId)} dikenakan, yayasan digantung, dan anda dijatuhi hukuman PENJARA 5 TAHUN!${deportNote}`;
             }
           }
         ]

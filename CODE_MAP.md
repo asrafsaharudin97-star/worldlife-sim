@@ -25,7 +25,7 @@
 | `js/engine/education_career.js` | Sekolah, universiti, PhD (had maks 8 thn & gugur taraf jika PNGK < 2.0), biasiswa (`getScholarshipBreachPenalty`, `s.scholarshipDebt` 0% faedah), kerjaya | `EduCareerEngine` |
 | `js/engine/health_medical.js` | Penyakit, rawatan klinik (had 1x/thn via `clinicLastTreatedAge`, tiada pemeriksaan kesihatan), MC | `HealthMedicalEngine` (`treatIllness`, `requestMedicalLeave`) |
 | `js/engine/loans_engine.js` | Pinjaman bank, lintah darat & hutang generasi | `LoansEngine` |
-| `js/engine/prison_fugitive.js` | Penjara, hukuman, cubaan lari & status buruan | `PrisonFugitive` |
+| `js/engine/prison_fugitive.js` | Penjara, hukuman, cubaan lari, status buruan & deportasi selepas bebas (`pendingDeportationOnRelease`) | `PrisonFugitive` |
 | `js/engine/karma_endings.js` | Karma, populariti, haba polis, stres & pengakhiran | `KarmaEndings` |
 | `js/engine/dynasty.js` | Reputasi dinasti & rekod merentas generasi | `Dynasty` |
 | `js/engine/character_status.js` | Gelaran kehormat & ringkasan status watak | `CharacterStatus` (`getDisplayNameWithTitles`) |

@@ -143,6 +143,12 @@ window.PrisonModals = {
           </div>
           ${p.gangName ? `<div class="ph-gang">👊 Ahli Geng: <strong>${Utils.escapeHtml(p.gangName)}</strong> (Bonus kuasa rusuhan!)</div>` : ''}
         </div>
+        ${s.pendingDeportationOnRelease ? `
+          <div class="info-banner" style="background:#fef2f2;border-color:#fca5a5;color:#991b1b;font-size:12px;margin-top:8px;">
+            <strong>⚠️ Visa/PR Dibatalkan — Dihantar Pulang Selepas Bebas</strong><br/>
+            Arahan pengusiran imigresen aktif. Anda akan dihantar pulang ke negara asal sebaik tamat hukuman penjara.
+          </div>
+        ` : ''}
 
         <div class="prison-special-row">
           <button class="primary-btn" id="btn-prison-escape" style="background:linear-gradient(135deg,#dc2626,#991b1b);">
