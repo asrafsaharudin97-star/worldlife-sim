@@ -253,9 +253,7 @@ window.AssetModals = {
       html += `<div class="section-heading">💎 Koleksi &amp; Pusaka Keluarga (${s.assets.collectibles.length})</div>`;
       s.assets.collectibles.forEach(col => {
         const fin = AssetsEngine.getCollectibleDisplayFinances(s, col);
-        const colCond = typeof col.condition === 'number' ? Utils.clamp(Math.round(col.condition), 0, 100) : 100;
-        const colCondColor = colCond >= 80 ? '#16a34a' : colCond >= 50 ? '#d97706' : '#dc2626';
-        const colCondLabel = colCond >= 100 ? 'Sempurna' : colCond >= 80 ? 'Baik' : colCond >= 50 ? 'Perlu Perhatian' : 'Merosot Teruk — Nilai Terjejas';
+        const { cond: colCond, color: colCondColor, label: colCondLabel } = AssetsEngine.getCollectibleConditionMeta(col);
         const estMaint = (AssetsEngine.getCollectibleMaintainCost)
           ? AssetsEngine.getCollectibleMaintainCost(s, col)
           : Math.max(Math.max(1, Utils.usdToLocal(100, s.countryId || 'MY')), Math.round((col.value || col.purchasePrice || 0) * 0.03));

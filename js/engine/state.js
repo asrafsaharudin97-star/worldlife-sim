@@ -673,7 +673,6 @@ window.GameState = {
 
   getPersonalNetWorth(s = this.current) {
     if (!s) return 0;
-    const ceoEquity = 0;
     const personalLoans = (window.LoansEngine && LoansEngine.getTotalDebt)
       ? LoansEngine.getTotalDebt(s)
       : 0;
@@ -684,9 +683,9 @@ window.GameState = {
       : 0;
     if (window.AssetsEngine && AssetsEngine.getAssetCashflowSummary) {
       const aSum = AssetsEngine.getAssetCashflowSummary(s);
-      return Math.round((s.money || 0) + (aSum.totalAssetValue || 0) + ceoEquity - (aSum.totalDebt || 0) - personalLoans - eduLoan - scholarshipDebt - retainedDebt);
+      return Math.round((s.money || 0) + (aSum.totalAssetValue || 0) - (aSum.totalDebt || 0) - personalLoans - eduLoan - scholarshipDebt - retainedDebt);
     }
-    let total = (s.money || 0) + (s.investments || 0) + ceoEquity - personalLoans - eduLoan - scholarshipDebt - retainedDebt;
+    let total = (s.money || 0) + (s.investments || 0) - personalLoans - eduLoan - scholarshipDebt - retainedDebt;
     if (s.assets && Array.isArray(s.assets.properties)) {
       for (const p of s.assets.properties) total += (p.value || 0);
     }

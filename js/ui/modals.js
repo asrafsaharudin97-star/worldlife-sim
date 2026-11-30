@@ -2693,9 +2693,7 @@ window.Modals = {
                         ? `Hartanah Yayasan • Kondisi: <strong>${cond}%</strong>${cond <= 50 ? ' (Perlu baik pulih >50%)' : ''}`
                         : isCol
                           ? (() => {
-                              const tc = typeof a.condition === 'number' ? Utils.clamp(Math.round(a.condition), 0, 100) : 100;
-                              const tcColor = tc >= 80 ? '#16a34a' : tc >= 50 ? '#d97706' : '#dc2626';
-                              const tcLabel = tc >= 100 ? 'Sempurna' : tc >= 80 ? 'Baik' : tc >= 50 ? 'Perlu Perhatian' : 'Merosot Teruk — Nilai Terjejas';
+                              const { cond: tc, color: tcColor, label: tcLabel } = AssetsEngine.getCollectibleConditionMeta(a);
                               return `Keadaan: <strong style="color:${tcColor};">${tc}% (${tcLabel})</strong> • ${a.isDisplayed && colFin
                                 ? `🏛️ Dipamerkan di Galeri • Royalti Bersih: <strong style="color:#16a34a;">+${fmt(colFin.netRoyalty)}/thn</strong>`
                                 : `📦 Disimpan dalam peti Yayasan`}`;

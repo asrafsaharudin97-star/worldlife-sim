@@ -1513,6 +1513,13 @@ window.AssetsEngine = {
     return { ok: true, msg: mysteryNote ? mysteryNote.trim() : `Tahniah! Anda memenangi lelongan ${col.name}!` };
   },
 
+  getCollectibleConditionMeta(col) {
+    const cond = (col && typeof col.condition === 'number') ? Utils.clamp(Math.round(col.condition), 0, 100) : 100;
+    const color = cond >= 80 ? '#16a34a' : cond >= 50 ? '#d97706' : '#dc2626';
+    const label = cond >= 100 ? 'Sempurna' : cond >= 80 ? 'Baik' : cond >= 50 ? 'Perlu Perhatian' : 'Merosot Teruk — Nilai Terjejas';
+    return { cond, color, label };
+  },
+
   getCollectibleMaintainCost(s, col) {
     const val = Math.max(0, Number(col && (col.value || col.purchasePrice)) || 0);
     const curCond = (col && typeof col.condition === 'number') ? Utils.clamp(col.condition, 0, 100) : 100;
