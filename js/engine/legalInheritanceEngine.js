@@ -916,7 +916,7 @@ window.LegalInheritanceEngine = {
     }
 
     const [asset] = s.assets[listKey].splice(idx, 1);
-    const mortBal = Math.max(0, Math.round((asset.mortgage && asset.mortgage.balance) || asset.mortgageBalance || asset.loanBalance || 0));
+    const mortBal = this.getAssetDebtBalance(asset);
     if (mortBal > 0) {
       if (!Array.isArray(s.retainedAssetLoans)) s.retainedAssetLoans = [];
       const yrsLeft = Math.max(1, Math.round((asset.mortgage && asset.mortgage.yearsLeft) || 10));
@@ -1919,7 +1919,7 @@ window.LegalInheritanceEngine = {
 
     for (const h of ft.investments) {
       if (!h || (h.units || 0) <= 0) continue;
-      const inst = (window.AssetsData && AssetsData.INVESTMENTS) ? AssetsData.INVESTMENTS.find(x => x.id === h.instId) : null;
+      const inst = this.getInvestmentById(h.instId);
       if (inst && inst.divPct > 0) {
         const curVal = Math.round(h.units * this.getTrustInvestmentUnitPrice(s, h));
         trustDivIncome += Math.round(curVal * inst.divPct);
@@ -2243,6 +2243,25 @@ window.LegalInheritanceEngine = {
     return Boolean(r && (r.type === 'parent' || ['Ibu', 'Ayah', 'Bapa', 'Ibu Angkat', 'Ayah Angkat', 'Mother', 'Father'].includes(r.role)));
   },
 
+  getInvestmentById(instId) {
+    if (!instId || !window.AssetsData || !Array.isArray(AssetsData.INVESTMENTS)) return null;
+    if (!this._investmentMap || this._investmentMapSize !== AssetsData.INVESTMENTS.length) {
+      this._investmentMap = new Map(AssetsData.INVESTMENTS.map(x => [x.id, x]));
+      this._investmentMapSize = AssetsData.INVESTMENTS.length;
+    }
+    return this._investmentMap.get(instId) || null;
+  },
+
+  getAssetDebtBalance(asset) {
+    if (!asset) return 0;
+    return Math.max(0, Math.round((asset.mortgage && asset.mortgage.balance) || asset.mortgageBalance || asset.loanBalance || 0));
+  },
+
+  getEligibleWillHeirs(s) {
+    if (!s || !Array.isArray(s.relationships)) return [];
+    return s.relationships.filter(r => r && r.alive && !r.disowned && r.role !== 'Anak (Dibuang)' && (r.id === s.partnerId || this._isChildRel(r)));
+  },
+
   setSoleHeirWill(s, soleHeirId = null) {
     if (!s) return { ok: false, msg: 'Keadaan watak tidak sah.' };
     this.ensureLegalFields(s);
@@ -2252,7 +2271,7 @@ window.LegalInheritanceEngine = {
       GameState.save();
       return { ok: true, msg: 'Wasiat ditetapkan kepada Bahagi Sama Rata.' };
     }
-    const eligible = (s.relationships || []).filter(r => r && r.alive && !r.disowned && r.role !== 'Anak (Dibuang)' && (r.id === s.partnerId || this._isChildRel(r)));
+    const eligible = this.getEligibleWillHeirs(s);
     const chosen = eligible.find(r => r.id === soleHeirId);
     if (!chosen) return { ok: false, msg: 'Waris pilihan tidak sah atau tidak layak.' };
     s.legal.wasiat = { willType: 'single', mode: 'single', soleHeirId: chosen.id };

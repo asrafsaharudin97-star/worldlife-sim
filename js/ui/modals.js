@@ -2303,7 +2303,6 @@ window.Modals = {
     this._trustMgrYears = selectedMgrYears;
     const mgrOffers = LegalInheritanceEngine.getFundManagerOffers(s, selectedMgrYears);
     const ownedProps = (s.assets && Array.isArray(s.assets.properties)) ? s.assets.properties : [];
-    const ownedVehs = (s.assets && Array.isArray(s.assets.vehicles)) ? s.assets.vehicles : [];
     const ownedInvs = Object.entries((s.assets && s.assets.portfolio) || {}).filter(([, p]) => p && p.units > 0);
     const trustAssets = Array.isArray(ft.assets) ? ft.assets : [];
     const trustInvs = Array.isArray(ft.investments) ? ft.investments.filter(h => h && h.units > 0) : [];
@@ -2614,7 +2613,7 @@ window.Modals = {
             ${trustInvs.length > 0 ? `
               <div class="section-heading" style="margin-top:6px;">📈 Pelaburan Dalam Yayasan (${trustInvs.length})</div>
               ${trustInvs.map(h => {
-                const inst = (window.AssetsData && AssetsData.INVESTMENTS) ? AssetsData.INVESTMENTS.find(x => x.id === h.instId) : null;
+                const inst = LegalInheritanceEngine.getInvestmentById(h.instId);
                 const uPrice = LegalInheritanceEngine.getTrustInvestmentUnitPrice(s, h);
                 const curVal = Math.round(h.units * uPrice);
                 return `
@@ -2635,17 +2634,17 @@ window.Modals = {
             ` : ''}
 
             <div class="section-heading" style="margin-top:6px;">🏠 Pindahkan Aset &amp; Pelaburan ke Yayasan</div>
-            ${(ownedProps.length + ownedVehs.length + ownedInvs.length) === 0 ? `
+            ${(ownedProps.length + ownedInvs.length) === 0 ? `
               <div style="font-size:11.5px;color:#64748b;margin-bottom:8px;">Tiada hartanah atau pelaburan peribadi untuk dipindahkan.</div>
             ` : `
-              ${ownedProps.some(p => p && ((p.mortgage && p.mortgage.balance > 0) || p.mortgageBalance > 0 || p.loanBalance > 0)) ? `
+              ${ownedProps.some(p => LegalInheritanceEngine.getAssetDebtBalance(p) > 0) ? `
                 <div class="info-banner" style="font-size:11.5px;margin-bottom:8px;border-left:4px solid #f59e0b;">
                   <strong>Nota:</strong> Baki pinjaman pembelian aset ini akan kekal sebagai tanggungan hutang peribadi anda dan terus dibayar setiap tahun walaupun aset dipindahkan ke Yayasan.
                 </div>
               ` : ''}
               <div class="action-list" style="margin-bottom:10px;">
                 ${ownedProps.map(p => {
-                  const hasDebt = Boolean(p && ((p.mortgage && p.mortgage.balance > 0) || p.mortgageBalance > 0 || p.loanBalance > 0));
+                  const hasDebt = LegalInheritanceEngine.getAssetDebtBalance(p) > 0;
                   return `
                   <button type="button" class="action-item btn-trust-in-asset" data-atype="property" data-uid="${p.uid}">
                     <span class="ai-icon">${p.icon || '🏠'}</span>
@@ -2657,18 +2656,8 @@ window.Modals = {
                   </button>
                 `;
                 }).join('')}
-                ${ownedVehs.map(v => `
-                  <button type="button" class="action-item btn-trust-in-asset" data-atype="vehicle" data-uid="${v.uid}">
-                    <span class="ai-icon">${v.icon || '🚗'}</span>
-                    <span class="ai-content">
-                      <span class="ai-title">${Utils.escapeHtml(v.name)}</span>
-                      <span class="ai-desc">Kenderaan • Nilai: ${fmt(v.value || 0)}</span>
-                    </span>
-                    <span class="ai-right free">Pindah →</span>
-                  </button>
-                `).join('')}
                 ${ownedInvs.map(([instId, pos]) => {
-                  const inst = (window.AssetsData && AssetsData.INVESTMENTS) ? AssetsData.INVESTMENTS.find(x => x.id === instId) : null;
+                  const inst = LegalInheritanceEngine.getInvestmentById(instId);
                   const uPrice = LegalInheritanceEngine.getTrustInvestmentUnitPrice(s, { instId, units: pos.units, totalCost: pos.totalCost });
                   const val = Math.round(pos.units * uPrice);
                   return `
@@ -2690,60 +2679,67 @@ window.Modals = {
           `}
         </div>
 
-        <div class="section-heading">Pilih Mod Pembahagian Wasiat (Harta Peribadi)</div>
-        <div class="action-list">
-          <button type="button" class="action-item civil-wasiat-btn" data-mode="equal">
-            <span class="ai-icon">⚖️</span>
-            <span class="ai-content">
-              <span class="ai-title">Pembahagian Sama Rata ${curMode === 'equal' ? '✓' : ''}</span>
-              <span class="ai-desc">Pasangan &amp; semua anak (kandung serta anak angkat) menerima bahagian adil</span>
-            </span>
-          </button>
-          ${(() => {
-            const eligibleHeirs = (s.relationships || []).filter(r => r && r.alive && !r.disowned && r.role !== 'Anak (Dibuang)' && (r.id === s.partnerId || LegalInheritanceEngine._isChildRel(r)));
-            const curSoleId = (s.legal && s.legal.wasiat && s.legal.wasiat.soleHeirId) || '';
-            const activeSole = curMode === 'single' ? eligibleHeirs.find(h => h.id === curSoleId) : null;
-            return `
-              <div class="action-item" style="flex-direction:column;align-items:stretch;gap:8px;cursor:default;${curMode === 'single' ? 'border-color:var(--primary);' : ''}">
-                <div style="display:flex;align-items:flex-start;gap:10px;">
-                  <span class="ai-icon">👑</span>
-                  <span class="ai-content">
-                    <span class="ai-title">100% Kepada Seorang Pewaris (Pewaris Tunggal) ${curMode === 'single' ? '✓' : ''}</span>
-                    <span class="ai-desc">Seluruh harta pusaka peribadi diserahkan kepada seorang waris pilihan anda${activeSole ? ` • <strong>Aktif: ${Utils.escapeHtml(activeSole.name)}</strong>` : ''}</span>
-                  </span>
-                </div>
-                ${eligibleHeirs.length > 0 ? `
-                  <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-                    <select class="form-input" id="sel-sole-heir" style="flex:1;min-width:160px;padding:6px 8px;border-radius:6px;font-size:12px;">
-                      ${eligibleHeirs.map(h => `<option value="${h.id}" ${h.id === curSoleId ? 'selected' : ''}>${Utils.escapeHtml(h.name)} (${Utils.escapeHtml(h.role || 'Waris')})</option>`).join('')}
-                    </select>
-                    <button type="button" class="btn-sm ${curMode === 'single' ? 'primary' : 'secondary'}" id="btn-will-save-single">👑 Simpan Pewaris Tunggal</button>
-                  </div>
-                  <div style="font-size:11px;color:var(--text-muted);">Nota: Mengetepikan waris lain boleh menjejaskan hubungan keluarga.</div>
-                ` : `<div style="font-size:11px;color:var(--text-muted);">Tiada pasangan atau anak sah yang layak untuk Pewaris Tunggal buat masa ini.</div>`}
-              </div>
-            `;
-          })()}
-          <button type="button" class="action-item civil-wasiat-btn" data-mode="spouse_all">
-            <span class="ai-icon">💍</span>
-            <span class="ai-content">
-              <span class="ai-title">100% Kepada Pasangan ${curMode === 'spouse_all' ? '✓' : ''}</span>
-              <span class="ai-desc">Seluruh harta pusaka peribadi diserahkan kepada pasangan hidup anda</span>
-            </span>
-          </button>
-          <button type="button" class="action-item civil-wasiat-btn" data-mode="charity">
-            <span class="ai-icon">🤝</span>
-            <span class="ai-content">
-              <span class="ai-title">100% Yayasan Kebajikan ${curMode === 'charity' ? '✓' : ''}</span>
-              <span class="ai-desc">Dermakan seluruh harta pusaka peribadi kepada tabung kebajikan awam</span>
-            </span>
-          </button>
-        </div>
+        ${this._renderPersonalWillSection(s, curMode)}
 
         <button type="button" class="secondary-btn" id="btn-wasiat-back" style="width:100%;margin-top:8px;">← Kembali</button>
       `
     });
 
+    this._bindWasiatEvents(s, ft, onBack);
+  },
+
+  _renderPersonalWillSection(s, curMode) {
+    const eligibleHeirs = LegalInheritanceEngine.getEligibleWillHeirs(s);
+    const curSoleId = (s.legal && s.legal.wasiat && s.legal.wasiat.soleHeirId) || '';
+    const activeSole = curMode === 'single' ? eligibleHeirs.find(h => h.id === curSoleId) : null;
+
+    return `
+      <div class="section-heading">Pilih Mod Pembahagian Wasiat (Harta Peribadi)</div>
+      <div class="action-list">
+        <button type="button" class="action-item civil-wasiat-btn" data-mode="equal">
+          <span class="ai-icon">⚖️</span>
+          <span class="ai-content">
+            <span class="ai-title">Pembahagian Sama Rata ${curMode === 'equal' ? '✓' : ''}</span>
+            <span class="ai-desc">Pasangan &amp; semua anak (kandung serta anak angkat) menerima bahagian adil</span>
+          </span>
+        </button>
+        <div class="action-item" style="flex-direction:column;align-items:stretch;gap:8px;cursor:default;${curMode === 'single' ? 'border-color:var(--primary);' : ''}">
+          <div style="display:flex;align-items:flex-start;gap:10px;">
+            <span class="ai-icon">👑</span>
+            <span class="ai-content">
+              <span class="ai-title">100% Kepada Seorang Pewaris (Pewaris Tunggal) ${curMode === 'single' ? '✓' : ''}</span>
+              <span class="ai-desc">Seluruh harta pusaka peribadi diserahkan kepada seorang waris pilihan anda${activeSole ? ` • <strong>Aktif: ${Utils.escapeHtml(activeSole.name)}</strong>` : ''}</span>
+            </span>
+          </div>
+          ${eligibleHeirs.length > 0 ? `
+            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+              <select class="form-input" id="sel-sole-heir" style="flex:1;min-width:160px;padding:6px 8px;border-radius:6px;font-size:12px;">
+                ${eligibleHeirs.map(h => `<option value="${h.id}" ${h.id === curSoleId ? 'selected' : ''}>${Utils.escapeHtml(h.name)} (${Utils.escapeHtml(h.role || 'Waris')})</option>`).join('')}
+              </select>
+              <button type="button" class="btn-sm ${curMode === 'single' ? 'primary' : 'secondary'}" id="btn-will-save-single">👑 Simpan Pewaris Tunggal</button>
+            </div>
+            <div style="font-size:11px;color:var(--text-muted);">Nota: Mengetepikan waris lain boleh menjejaskan hubungan keluarga.</div>
+          ` : `<div style="font-size:11px;color:var(--text-muted);">Tiada pasangan atau anak sah yang layak untuk Pewaris Tunggal buat masa ini.</div>`}
+        </div>
+        <button type="button" class="action-item civil-wasiat-btn" data-mode="spouse_all">
+          <span class="ai-icon">💍</span>
+          <span class="ai-content">
+            <span class="ai-title">100% Kepada Pasangan ${curMode === 'spouse_all' ? '✓' : ''}</span>
+            <span class="ai-desc">Seluruh harta pusaka peribadi diserahkan kepada pasangan hidup anda</span>
+          </span>
+        </button>
+        <button type="button" class="action-item civil-wasiat-btn" data-mode="charity">
+          <span class="ai-icon">🤝</span>
+          <span class="ai-content">
+            <span class="ai-title">100% Yayasan Kebajikan ${curMode === 'charity' ? '✓' : ''}</span>
+            <span class="ai-desc">Dermakan seluruh harta pusaka peribadi kepada tabung kebajikan awam</span>
+          </span>
+        </button>
+      </div>
+    `;
+  },
+
+  _bindWasiatEvents(s, ft, onBack) {
     document.querySelectorAll('.civil-wasiat-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         const res = LegalInheritanceEngine.setCivilWasiat(s, btn.dataset.mode);
