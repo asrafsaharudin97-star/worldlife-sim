@@ -2634,27 +2634,6 @@ window.Modals = {
             ` : ''}
 
             <div class="section-heading" style="margin-top:6px;">🏠 Pindahkan Aset &amp; Pelaburan ke Yayasan</div>
-            ${(() => {
-              const eligibleHeirs = (s.relationships || []).filter(r => r && r.alive && !r.disowned && r.role !== 'Anak (Dibuang)' && (r.id === s.partnerId || LegalInheritanceEngine._isChildRel(r)));
-              const curSoleId = (s.legal && s.legal.wasiat && s.legal.wasiat.soleHeirId) || '';
-              return `
-                <div class="migration-card" style="margin-bottom:10px;padding:10px;">
-                  <div style="font-size:12px;font-weight:700;margin-bottom:6px;">📜 Mod Pembahagian Wasiat</div>
-                  <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
-                    <button type="button" class="btn-sm ${curMode !== 'single' ? 'primary' : 'secondary'}" id="btn-will-mode-equal" style="flex:1;">⚖️ Bahagi Sama Rata</button>
-                  </div>
-                  ${eligibleHeirs.length > 0 ? `
-                    <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-                      <select class="form-input" id="sel-sole-heir" style="flex:1;padding:6px;border-radius:6px;font-size:11.5px;">
-                        ${eligibleHeirs.map(h => `<option value="${h.id}" ${h.id === curSoleId ? 'selected' : ''}>${Utils.escapeHtml(h.name)} (${Utils.escapeHtml(h.role || 'Waris')})</option>`).join('')}
-                      </select>
-                      <button type="button" class="btn-sm ${curMode === 'single' ? 'primary' : 'secondary'}" id="btn-will-save-single">👑 Simpan Pewaris Tunggal</button>
-                    </div>
-                    <div style="font-size:10.5px;color:var(--text-muted);margin-top:5px;">Nota: Mengetepikan waris lain boleh menjejaskan hubungan keluarga.</div>
-                  ` : `<div style="font-size:11px;color:var(--text-muted);">Tiada pasangan atau anak sah yang layak untuk Pewaris Tunggal buat masa ini.</div>`}
-                </div>
-              `;
-            })()}
             ${(ownedProps.length + ownedVehs.length + ownedInvs.length) === 0 ? `
               <div style="font-size:11.5px;color:#64748b;margin-bottom:8px;">Tiada hartanah atau pelaburan peribadi untuk dipindahkan.</div>
             ` : `
@@ -2719,6 +2698,31 @@ window.Modals = {
               <span class="ai-desc">Pasangan &amp; semua anak (kandung serta anak angkat) menerima bahagian adil</span>
             </span>
           </button>
+          ${(() => {
+            const eligibleHeirs = (s.relationships || []).filter(r => r && r.alive && !r.disowned && r.role !== 'Anak (Dibuang)' && (r.id === s.partnerId || LegalInheritanceEngine._isChildRel(r)));
+            const curSoleId = (s.legal && s.legal.wasiat && s.legal.wasiat.soleHeirId) || '';
+            const activeSole = curMode === 'single' ? eligibleHeirs.find(h => h.id === curSoleId) : null;
+            return `
+              <div class="action-item" style="flex-direction:column;align-items:stretch;gap:8px;cursor:default;${curMode === 'single' ? 'border-color:var(--primary);' : ''}">
+                <div style="display:flex;align-items:flex-start;gap:10px;">
+                  <span class="ai-icon">👑</span>
+                  <span class="ai-content">
+                    <span class="ai-title">100% Kepada Seorang Pewaris (Pewaris Tunggal) ${curMode === 'single' ? '✓' : ''}</span>
+                    <span class="ai-desc">Seluruh harta pusaka peribadi diserahkan kepada seorang waris pilihan anda${activeSole ? ` • <strong>Aktif: ${Utils.escapeHtml(activeSole.name)}</strong>` : ''}</span>
+                  </span>
+                </div>
+                ${eligibleHeirs.length > 0 ? `
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                    <select class="form-input" id="sel-sole-heir" style="flex:1;min-width:160px;padding:6px 8px;border-radius:6px;font-size:12px;">
+                      ${eligibleHeirs.map(h => `<option value="${h.id}" ${h.id === curSoleId ? 'selected' : ''}>${Utils.escapeHtml(h.name)} (${Utils.escapeHtml(h.role || 'Waris')})</option>`).join('')}
+                    </select>
+                    <button type="button" class="btn-sm ${curMode === 'single' ? 'primary' : 'secondary'}" id="btn-will-save-single">👑 Simpan Pewaris Tunggal</button>
+                  </div>
+                  <div style="font-size:11px;color:var(--text-muted);">Nota: Mengetepikan waris lain boleh menjejaskan hubungan keluarga.</div>
+                ` : `<div style="font-size:11px;color:var(--text-muted);">Tiada pasangan atau anak sah yang layak untuk Pewaris Tunggal buat masa ini.</div>`}
+              </div>
+            `;
+          })()}
           <button type="button" class="action-item civil-wasiat-btn" data-mode="spouse_all">
             <span class="ai-icon">💍</span>
             <span class="ai-content">
@@ -2837,13 +2841,6 @@ window.Modals = {
       });
     });
 
-    const btnWillEqual = document.getElementById('btn-will-mode-equal');
-    if (btnWillEqual) btnWillEqual.addEventListener('click', () => {
-      const res = LegalInheritanceEngine.setSoleHeirWill(s, null);
-      App.toast(res.msg, res.ok ? 'success' : 'error');
-      App.renderAll();
-      this.showWasiatModal(onBack);
-    });
     const btnWillSingle = document.getElementById('btn-will-save-single');
     if (btnWillSingle) btnWillSingle.addEventListener('click', () => {
       const sel = document.getElementById('sel-sole-heir');
