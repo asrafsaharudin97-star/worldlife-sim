@@ -317,6 +317,123 @@ window.SecurityThreats = {
     return { ok: false, arrested: false, msg: `Tangkapan gagal — ${chosenSuspectName} bukan dalang sebenar. Ancaman masih aktif!` };
   },
 
+  ensureCaseSuspects(s, threat) {
+    if (!threat) return [];
+    if (Array.isArray(threat.suspects) && threat.suspects.length >= 3) return threat.suspects;
+    const list = [{
+      id: `susp_c_${threat.id}`,
+      name: threat.targetName || 'Individu Misteri',
+      roleLabel: threat.relationType || 'Kenalan',
+      relId: threat.targetId || null,
+      isCulprit: true,
+      cleared: false
+    }];
+    const usedNames = new Set([list[0].name]);
+    const rels = (s && Array.isArray(s.relationships))
+      ? s.relationships.filter(r => r && r.alive !== false && r.id !== threat.targetId && !usedNames.has(r.name))
+      : [];
+    rels.slice(0, 2).forEach((r, idx) => {
+      usedNames.add(r.name);
+      list.push({
+        id: `susp_r_${idx}_${r.id}`,
+        name: r.name,
+        roleLabel: r.role || 'Kenalan',
+        relId: r.id,
+        isCulprit: false,
+        cleared: false
+      });
+    });
+    const npcDecoys = [
+      { name: 'Rakan Niaga Lama', roleLabel: 'Rakan Perniagaan' },
+      { name: 'Bekas Pengurus Aset', roleLabel: 'Urusan Kewangan' },
+      { name: 'Orang Dalam Pejabat', roleLabel: 'Rakan Sekerja' }
+    ];
+    for (let i = 0; i < npcDecoys.length && list.length < 4; i++) {
+      if (usedNames.has(npcDecoys[i].name)) continue;
+      usedNames.add(npcDecoys[i].name);
+      list.push({
+        id: `susp_npc_${i}_${threat.id}`,
+        name: npcDecoys[i].name,
+        roleLabel: npcDecoys[i].roleLabel,
+        relId: null,
+        isCulprit: false,
+        cleared: false
+      });
+    }
+    // Kocok susunan supaya dalang sebenar tidak sentiasa di tempat pertama
+    for (let i = list.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [list[i], list[j]] = [list[j], list[i]];
+    }
+    threat.suspects = list;
+    return threat.suspects;
+  },
+
+  accuseSuspect(s, threatId, suspectId) {
+    if (!s) return { ok: false, msg: 'Keadaan watak tidak sah.' };
+    this.ensureFields(s);
+    const thr = s.threats.find(t => t && t.id === threatId && !t.resolved);
+    if (!thr) return { ok: false, msg: 'Kes ancaman tidak ditemui.' };
+    if (thr.status !== 'strong') {
+      return { ok: false, msg: 'Bukti belum mencukupi untuk tangkapan polis. Sila teruskan siasatan sehingga mencapai status Bukti Kukuh.' };
+    }
+    if (thr.lastAccusationAge === s.age) {
+      return { ok: false, msg: 'Pihak polis menangguhkan laporan baharu buat sementara waktu akibat kesilapan sebelum ini. Cuba lagi tahun hadapan.' };
+    }
+    const suspects = this.ensureCaseSuspects(s, thr);
+    const suspect = suspects.find(x => x && x.id === suspectId);
+    if (!suspect) return { ok: false, msg: 'Suspek pilihan tidak sah.' };
+    if (suspect.cleared) return { ok: false, msg: `${suspect.name} telah pun dibebaskan daripada siasatan.` };
+
+    // Cabang A: Tangkap Betul — serah terus kepada logik Lapor Polis sedia ada
+    if (suspect.isCulprit) {
+      return this.reportThreatToPolice(s, threatId, suspect.name);
+    }
+
+    // Cabang B: Salah Tangkap
+    suspect.cleared = true;
+    thr.lastAccusationAge = s.age;
+    thr.wrongAccusations = (thr.wrongAccusations || 0) + 1;
+
+    const minFine = Utils.usdToLocal(1200, s.countryId || 'MY');
+    const maxFine = Utils.usdToLocal(25000, s.countryId || 'MY');
+    const fine = Math.max(minFine, Math.min(maxFine, Math.round(Math.max(0, s.money || 0) * 0.08)));
+    if (fine > 0) {
+      s.money = Math.round((s.money || 0) - fine);
+      if (window.GameState && GameState.logCashFlow) {
+        GameState.logCashFlow(s, -fine, 'Denda Laporan Palsu & Saman Fitnah', 'guaman');
+      }
+    }
+
+    let relHitNote = '';
+    if (suspect.relId && Array.isArray(s.relationships)) {
+      const rel = s.relationships.find(r => r && r.id === suspect.relId && r.alive !== false);
+      if (rel) {
+        const hit = Utils.randInt(35, 45);
+        rel.closeness = Utils.clamp((rel.closeness ?? 50) - hit, 0, 100);
+        rel.trust = Utils.clamp((rel.trust ?? 50) - hit, 0, 100);
+        relHitNote = ` Hubungan anda dengan ${rel.name} rosak teruk akibat tuduhan palsu!`;
+      }
+    }
+
+    if (window.KarmaEndings) KarmaEndings.adjustAlignment({ stress: 15 });
+    if (window.Dynasty && Dynasty.adjustReputation) Dynasty.adjustReputation(-6);
+
+    const fineStr = Utils.formatMoney(fine, s.countryId);
+    GameState.addJournalEntry(
+      `⚖️⚠️ SALAH TANGKAP: Tuduhan terhadap ${suspect.name} tidak berasas! Anda dikenakan denda & saman fitnah ${fineStr}.${relHitNote} Dalang sebenar masih bebas dan kini lebih berbahaya!`,
+      'warning'
+    );
+    GameState.save();
+    return {
+      ok: false,
+      arrested: false,
+      wrongAccusation: true,
+      fine,
+      msg: `Salah tangkap! ${suspect.name} bukan dalang sebenar (denda & saman fitnah ${fineStr}).${relHitNote} Dalang sebenar masih bebas!`
+    };
+  },
+
   tickYearlySecurity(s) {
     if (!s || !s.alive) return null;
     this.ensureFields(s);

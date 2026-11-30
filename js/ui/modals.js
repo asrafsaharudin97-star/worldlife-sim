@@ -2254,13 +2254,8 @@ window.Modals = {
                 <button type="button" class="btn-sm secondary btn-sec-investigate" data-tid="${t.id}" style="flex:1;" ${invDisabled ? 'disabled' : ''}>
                   ${invBtnLabel}
                 </button>
-                ${isStrong ? `
-                  <select class="form-input sel-sec-suspect" data-tid="${t.id}" style="flex:1;padding:6px;border-radius:6px;font-size:11.5px;">
-                    ${suspectPool.map(nm => `<option value="${Utils.escapeHtml(nm)}">${Utils.escapeHtml(nm)}</option>`).join('')}
-                  </select>
-                ` : ''}
                 <button type="button" class="btn-sm ${isStrong ? 'primary' : 'secondary'} btn-sec-report" data-tid="${t.id}" style="flex:1;">
-                  🚔 Lapor Polis
+                  ${isStrong ? '🚔 Lapor Polis &amp; Tuduh Dalang' : '🚔 Lapor Polis'}
                 </button>
               </div>
             </div>
@@ -2298,14 +2293,81 @@ window.Modals = {
       reopen();
     }));
     document.querySelectorAll('.btn-sec-report').forEach(b => b.addEventListener('click', () => {
-      const sel = document.querySelector(`.sel-sec-suspect[data-tid="${b.dataset.tid}"]`);
-      const suspect = sel ? sel.value : '';
-      const r = SecurityThreats.reportThreatToPolice(s, b.dataset.tid, suspect);
+      const thr = (s.threats || []).find(x => x && x.id === b.dataset.tid && !x.resolved);
+      if (thr && thr.status === 'strong') {
+        this.showSuspectAccusationModal(thr.id, onBack);
+        return;
+      }
+      const r = SecurityThreats.reportThreatToPolice(s, b.dataset.tid, '');
       App.toast(r.msg, r.ok ? 'success' : 'error');
       reopen();
     }));
     const backBtn = document.getElementById('btn-sec-back');
     if (backBtn) backBtn.addEventListener('click', () => { if (typeof onBack === 'function') onBack(); else this.showRelationships(); });
+  },
+
+  showSuspectAccusationModal(threatId, onBack = null) {
+    const s = GameState.current;
+    if (!s || !window.SecurityThreats) return;
+    SecurityThreats.ensureFields(s);
+    const thr = (s.threats || []).find(t => t && t.id === threatId && !t.resolved);
+    if (!thr) {
+      this.showSecurityThreatsModal(onBack);
+      return;
+    }
+    const suspects = SecurityThreats.ensureCaseSuspects(s, thr);
+    const deferredThisYear = thr.lastAccusationAge === s.age;
+    const clues = Array.isArray(thr.cluesLog) ? thr.cluesLog : [];
+
+    this.open({
+      icon: '🚔',
+      title: 'Lapor Polis & Tuduh Dalang',
+      subtitle: 'Pilih suspek berdasarkan bukti siasatan',
+      bodyHtml: `
+        <div class="info-banner" style="background:#fffbeb;border-color:#f59e0b;color:#92400e;font-size:12px;margin-bottom:10px;">
+          ⚠️ Pilih dengan teliti berdasarkan petunjuk. Tuduhan salah boleh mengundang saman fitnah dan merosakkan hubungan.
+        </div>
+        ${deferredThisYear ? `
+          <div class="info-banner" style="background:#fef2f2;border-color:#fca5a5;color:#991b1b;font-size:12px;margin-bottom:10px;">
+            <strong>⏳ Laporan Polis Ditangguhkan Sehingga Tahun Hadapan</strong>
+          </div>
+        ` : ''}
+        ${clues.length > 0 ? `
+          <div class="section-heading">🔍 Ringkasan Petunjuk Siasatan</div>
+          <div class="info-banner" style="font-size:11.5px;line-height:1.5;margin-bottom:10px;">
+            ${clues.slice(-4).map(c => `• ${Utils.escapeHtml(c)}`).join('<br/>')}
+          </div>
+        ` : ''}
+        <div class="section-heading">🕵️ Senarai Suspek (${suspects.length})</div>
+        <div class="action-list">
+          ${suspects.map(susp => {
+            const isDisabled = deferredThisYear || Boolean(susp.cleared);
+            return `
+              <button type="button" class="action-item btn-sec-accuse-suspect ${isDisabled ? 'act-done-card' : ''}" data-sid="${susp.id}" ${isDisabled ? 'disabled' : ''}>
+                <span class="ai-icon">${susp.cleared ? '✓' : '👤'}</span>
+                <span class="ai-content">
+                  <span class="ai-title">${Utils.escapeHtml(susp.name)}</span>
+                  <span class="ai-desc">${Utils.escapeHtml(susp.roleLabel || 'Suspek')}${susp.cleared ? ' • ✓ Dibebaskan (Bukan Dalang)' : ''}</span>
+                </span>
+                <span class="ai-right ${isDisabled ? '' : 'cost'}">${susp.cleared ? 'Dibebaskan' : deferredThisYear ? 'Ditangguh' : 'Tuduh Suspek Ini'}</span>
+              </button>
+            `;
+          }).join('')}
+        </div>
+        <button type="button" class="secondary-btn" id="btn-accuse-back" style="width:100%;margin-top:10px;">← Kembali</button>
+      `
+    });
+
+    document.querySelectorAll('.btn-sec-accuse-suspect').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const r = SecurityThreats.accuseSuspect(s, thr.id, btn.dataset.sid);
+        App.toast(r.msg, r.ok ? 'success' : 'warning');
+        App.renderAll();
+        this.showSecurityThreatsModal(onBack);
+      });
+    });
+    const accBack = document.getElementById('btn-accuse-back');
+    if (accBack) accBack.addEventListener('click', () => this.showSecurityThreatsModal(onBack));
   },
 
   showTrustCashFlowModal(filter = 'all', onBack = null) {
