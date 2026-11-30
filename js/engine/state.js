@@ -1539,7 +1539,8 @@ window.GameState = {
       countriesLivedIn: Array.isArray(s.countriesLivedIn) ? [...s.countriesLivedIn] : [s.countryId],
       netWorthFormatted: Utils.formatMoney(this.getNetWorth(), s.countryId, true),
       ribbon,
-      causeOfDeath: s.causeOfDeath
+      causeOfDeath: s.causeOfDeath,
+      obituary: s.obituary || null
     });
     s.pastLives = s.pastLives.slice(0, this.MAX_HISTORY);
     this.save();
@@ -2424,3 +2425,236 @@ if (window.SafeStorage) {
     GameState.cleanupLegacyGlobalKeys();
   });
 }
+
+/* ==========================================================================
+   WorldLifeAI — Pembantu Panggilan Cloudflare Worker Berpusat
+   (Obituari Legasi & Tajuk Utama Berita Viral, timeout 5s + fallback senyap)
+   ========================================================================== */
+window.WorldLifeAI = {
+  getEndpoint() {
+    if (window.AINarrator && window.AINarrator.ENDPOINT) return window.AINarrator.ENDPOINT;
+    if (window.SecurityThreats && window.SecurityThreats.AI_WORKER_URL) return window.SecurityThreats.AI_WORKER_URL;
+    return 'https://worldlife-ai.asraf-saharudin97.workers.dev/';
+  },
+
+  async requestStructured(payload, timeoutMs = 5000) {
+    if (!payload || typeof fetch !== 'function') return null;
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), Math.max(1000, Number(timeoutMs) || 5000));
+      const res = await fetch(this.getEndpoint(), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        signal: controller.signal
+      });
+      clearTimeout(timer);
+      if (!res || !res.ok) return null;
+      const data = await res.json();
+      return (data && typeof data === 'object') ? data : null;
+    } catch (_) {
+      return null;
+    }
+  },
+
+  async generateCharacterObituaryAsync(s) {
+    if (!s) return null;
+    if (s.obituary && s.obituary.headline && s.obituary.body) {
+      return s.obituary;
+    }
+
+    const c = (window.COUNTRIES_DATA && s.countryId) ? COUNTRIES_DATA[s.countryId] : null;
+    const countryName = c ? c.name : (s.countryId || 'Malaysia');
+    const title = (s.honors && s.honors.currentTitle) ? s.honors.currentTitle : '';
+    const displayName = title ? `${title} ${s.name}` : (s.name || 'Tokoh');
+    const career = (s.job && s.job.title) ? s.job.title : 'Individu Persendirian';
+    const netWorthLocal = (window.GameState && GameState.getNetWorth) ? GameState.getNetWorth() : (s.money || 0);
+    const netWorthFormatted = (window.Utils && Utils.formatMoney) ? Utils.formatMoney(netWorthLocal, s.countryId || 'MY', true) : String(netWorthLocal);
+    const hasTrust = Boolean(s.familyTrust && s.familyTrust.active);
+    const causeOfDeath = s.causeOfDeath || 'Sebab semula jadi';
+    const hadPrison = Boolean(s.hasCriminalRecord || (s.criminalRecord || 0) > 0 || (s.prison && s.prison.inPrison));
+    const hadScandal = Boolean(Array.isArray(s.secrets) && s.secrets.length > 0);
+
+    const fallback = {
+      headline: `${displayName} Menghembuskan Nafas Terakhir Pada Usia ${s.age || 0} Tahun`,
+      body: `${displayName}, yang dikenali sebagai ${career} di ${countryName}, telah pergi buat selama-lamanya akibat ${causeOfDeath.toLowerCase()}. Sepanjang hayatnya, beliau meninggalkan nilai bersih ${netWorthFormatted}${hasTrust ? ' serta sebuah Yayasan Keluarga yang disegani' : ''}${hadPrison ? ', biarpun pernah terpalit kontroversi undang-undang' : ''}.`
+    };
+
+    const data = await this.requestStructured({
+      mode: 'obituary',
+      name: s.name || '',
+      title,
+      age: s.age || 0,
+      country: countryName,
+      career,
+      netWorth: netWorthFormatted,
+      hasTrust,
+      causeOfDeath,
+      hadPrison,
+      hadScandal
+    }, 5000);
+
+    const result = (data && typeof data.headline === 'string' && data.headline.trim() && typeof data.body === 'string' && data.body.trim())
+      ? { headline: data.headline.trim(), body: data.body.trim() }
+      : fallback;
+
+    s.obituary = result;
+    if (Array.isArray(s.pastLives) && s.pastLives[0] && s.pastLives[0].id === s.id) {
+      s.pastLives[0].obituary = result;
+    }
+    if (window.GameState && GameState.save) GameState.save();
+    return result;
+  },
+
+  async triggerBreakingNewsAsync(s, eventType, headlineFact) {
+    if (!s || !eventType) return null;
+    const c = (window.COUNTRIES_DATA && s.countryId) ? COUNTRIES_DATA[s.countryId] : null;
+    const countryName = c ? c.name : (s.countryId || 'Malaysia');
+    const name = s.name || 'Tokoh Tempatan';
+
+    const fallbackMap = {
+      royal_honor: {
+        headline: `TERKINI: ${name} Dianugerahkan Gelaran Kebesaran Tertinggi!`,
+        comment: `Warganet di ${countryName} membanjiri ruangan komen mengucapkan tahniah atas pengiktirafan berprestij ini.`
+      },
+      prison_sentence: {
+        headline: `GEMPAR: ${name} Dijatuhi Hukuman Penjara!`,
+        comment: `Berita sabitan ini tular sekelip mata di ${countryName} dengan pelbagai reaksi hangat daripada orang ramai.`
+      },
+      trust_dissolved: {
+        headline: `KEWANGAN: Yayasan Keluarga Milik ${name} Dibubarkan Secara Paksa!`,
+        comment: `Penganalisis ekonomi menyifatkan kejatuhan Yayasan ini sebagai pengajaran besar dalam pengurusan harta generasi.`
+      },
+      billionaire_milestone: {
+        headline: `REKOD BAHARU: ${name} Kini Rasmi Menyertai Kelab Bilionair!`,
+        comment: `Pencapaian luar biasa ini menjadi bualan hangat media perniagaan dan anak muda di seluruh ${countryName}.`
+      }
+    };
+
+    const fb = fallbackMap[eventType] || {
+      headline: `BERITA TERKINI: ${headlineFact || name}`,
+      comment: `Perkembangan terbaru melibatkan ${name} terus mencuri perhatian umum di ${countryName}.`
+    };
+
+    s.latestBreakingNews = {
+      headline: fb.headline,
+      comment: fb.comment,
+      eventType,
+      age: s.age || 0,
+      seen: false
+    };
+    if (window.GameState && GameState.save) GameState.save();
+
+    const data = await this.requestStructured({
+      mode: 'breaking_news',
+      eventType,
+      headlineFact: String(headlineFact || ''),
+      name,
+      age: s.age || 0,
+      country: countryName
+    }, 5000);
+
+    if (data && typeof data.headline === 'string' && data.headline.trim()) {
+      s.latestBreakingNews = {
+        headline: data.headline.trim(),
+        comment: (typeof data.comment === 'string' && data.comment.trim()) ? data.comment.trim() : fb.comment,
+        eventType,
+        age: s.age || 0,
+        seen: false
+      };
+      if (window.GameState && GameState.save) GameState.save();
+    }
+    return s.latestBreakingNews;
+  },
+
+  async generateFamilyLetterAsync(s, letterType, targetRel, extra = {}) {
+    if (!s || !letterType) return null;
+    const senderName = (targetRel && targetRel.name) ? String(targetRel.name) : 'Ahli Keluarga';
+    const accepted = Boolean(extra && extra.accepted);
+    const chosenHeirName = (extra && extra.chosenHeirName) ? String(extra.chosenHeirName) : 'waris pilihan anda';
+
+    const fallbacks = {
+      disown_child: {
+        salutation: `Kepada ${s.name || 'Ayah/Ibu'},`,
+        body: `Keputusan membuang saya daripada keluarga ini tidak akan saya lupakan. Saya akan meneruskan hidup sendiri tanpa mengharapkan sebarang ehsan atau harta daripada anda.`
+      },
+      reconcile_child: accepted
+        ? {
+          salutation: `Buat ${s.name || 'Ayah/Ibu'},`,
+          body: `Walaupun luka lama mengambil masa untuk sembuh, saya sudi membuka lembaran baharu dan kembali ke pangkuan keluarga. Mari kita perbaiki hubungan ini perlahan-lahan.`
+        }
+        : {
+          salutation: `Kepada ${s.name || 'Ayah/Ibu'},`,
+          body: `Saya belum bersedia untuk melupakan apa yang telah berlaku. Buat masa ini, biarlah kita membawa haluan masing-masing terlebih dahulu.`
+        },
+      single_heir_will: {
+        salutation: `Kepada ${s.name || 'Ayah/Ibu'},`,
+        body: `Saya mendapat tahu keseluruhan harta wasiat kini diserahkan kepada ${chosenHeirName} seorang sahaja. Keputusan ini amat mengecewakan dan meninggalkan rasa tidak adil dalam keluarga kita.`
+      }
+    };
+
+    const fb = fallbacks[letterType] || {
+      salutation: `Kepada ${s.name || 'Anda'},`,
+      body: 'Ada perkara penting mengenai hubungan keluarga kita yang perlu kita fikirkan semula dengan tenang.'
+    };
+
+    s.lastFamilyLetter = {
+      salutation: fb.salutation,
+      body: fb.body,
+      senderName,
+      letterType,
+      age: s.age || 0,
+      seen: false
+    };
+    if (window.GameState && GameState.save) GameState.save();
+
+    const data = await this.requestStructured({
+      mode: 'family_letter',
+      letterType,
+      senderName,
+      playerName: s.name || '',
+      accepted,
+      chosenHeirName
+    }, 5000);
+
+    if (data && typeof data.body === 'string' && data.body.trim()) {
+      s.lastFamilyLetter = {
+        salutation: (typeof data.salutation === 'string' && data.salutation.trim()) ? data.salutation.trim() : fb.salutation,
+        body: data.body.trim(),
+        senderName,
+        letterType,
+        age: s.age || 0,
+        seen: false
+      };
+      if (window.GameState && GameState.save) GameState.save();
+    }
+    return s.lastFamilyLetter;
+  },
+
+  async generateCourtVerdictAsync(s, crime, years, securityLevel) {
+    if (!s || !s.prison) return null;
+    const crimeLabel = String(crime || 'kesalahan jenayah');
+    const yrs = Math.max(1, Number(years) || 1);
+    const secLabel = securityLevel === 'maximum' ? 'keselamatan maksimum' : (securityLevel === 'medium' ? 'keselamatan sederhana' : 'keselamatan minimum');
+    const fallbackRemark = `Mahkamah mendapati tertuduh bersalah atas pertuduhan ${crimeLabel}. Mengambil kira kepentingan awam dan tahap keseriusan kes, hukuman penjara ${yrs} tahun di fasiliti ${secLabel} dijatuhkan sebagai pengajaran tegas.`;
+
+    s.prison.judgeRemark = fallbackRemark;
+    if (window.GameState && GameState.save) GameState.save();
+
+    const data = await this.requestStructured({
+      mode: 'court_verdict',
+      name: s.name || '',
+      crime: crimeLabel,
+      years: yrs,
+      securityLevel: secLabel,
+      age: s.age || 0
+    }, 5000);
+
+    if (data && typeof data.remark === 'string' && data.remark.trim()) {
+      s.prison.judgeRemark = data.remark.trim();
+      if (window.GameState && GameState.save) GameState.save();
+    }
+    return s.prison.judgeRemark;
+  }
+};
+

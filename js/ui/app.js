@@ -1118,7 +1118,9 @@ window.App = {
 
     const limit = this._feedLimit || this.FEED_PAGE_SIZE;
     const lastBlock = s.journal[s.journal.length - 1];
-    const sig = `${s.id}|${s.journal.length}|${lastBlock ? lastBlock.entries.length : 0}|${limit}|${s.journalTrimmedCount || 0}`;
+    const bn = s.latestBreakingNews;
+    const bnKey = (bn && !bn.seen) ? `${bn.age}:${bn.headline}` : 'none';
+    const sig = `${s.id}|${s.journal.length}|${lastBlock ? lastBlock.entries.length : 0}|${limit}|${s.journalTrimmedCount || 0}|${bnKey}`;
     if (sig === this._feedSig && !opts.force) return; // tiada perubahan — elak bina semula DOM
     this._feedSig = sig;
 
@@ -1138,6 +1140,18 @@ window.App = {
     const trimmedArchived = s.journalTrimmedCount || 0;
 
     let html = '';
+    if (bn && !bn.seen && bn.headline) {
+      html += `
+        <div id="breaking-news-card" style="background:linear-gradient(135deg,#fff7ed,#ffedd5);border:1px solid #fb923c;border-left:4px solid #ea580c;border-radius:10px;padding:10px 12px;margin-bottom:10px;">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
+            <div style="font-size:11px;font-weight:700;color:#c2410c;letter-spacing:0.04em;text-transform:uppercase;">📰 Berita Tular</div>
+            <button type="button" id="btn-dismiss-breaking-news" style="border:none;background:transparent;color:#9a3412;font-size:12px;font-weight:700;cursor:pointer;padding:0 4px;">Tutup ✕</button>
+          </div>
+          <div style="font-size:13px;font-weight:700;color:#1e293b;margin:4px 0 3px;line-height:1.35;">${Utils.escapeHtml(bn.headline)}</div>
+          ${bn.comment ? `<div style="font-size:11.5px;color:#475569;line-height:1.45;">💬 ${Utils.escapeHtml(bn.comment)}</div>` : ''}
+        </div>
+      `;
+    }
     if (hiddenInMemory > 0) {
       html += `
         <div class="feed-load-older-wrap">
@@ -1170,6 +1184,18 @@ window.App = {
     const prevHeight = container ? container.scrollHeight : 0;
     const prevTop = container ? container.scrollTop : 0;
     feed.innerHTML = html;
+
+    const dismissBnBtn = document.getElementById('btn-dismiss-breaking-news');
+    if (dismissBnBtn) {
+      dismissBnBtn.addEventListener('click', () => {
+        if (s.latestBreakingNews) {
+          s.latestBreakingNews.seen = true;
+          GameState.save();
+        }
+        const card = document.getElementById('breaking-news-card');
+        if (card) card.remove();
+      }, { once: true });
+    }
 
     const olderBtn = document.getElementById('btn-feed-load-older');
     if (olderBtn) {

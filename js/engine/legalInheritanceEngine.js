@@ -1760,6 +1760,9 @@ window.LegalInheritanceEngine = {
       debtDue,
       reason: 'Dibubarkan secara paksa — gagal melangsaikan tunggakan yuran melebihi tempoh 3 tahun'
     });
+    if (window.WorldLifeAI && WorldLifeAI.triggerBreakingNewsAsync) {
+      WorldLifeAI.triggerBreakingNewsAsync(state, 'trust_dissolved', `Yayasan Keluarga milik ${state.name} dibubarkan secara paksa akibat tunggakan yuran dan hutang.`);
+    }
 
     let surplus = 0;
     let shortfall = 0;
@@ -2326,6 +2329,9 @@ window.LegalInheritanceEngine = {
           });
         }
       });
+      if (window.WorldLifeAI && WorldLifeAI.generateFamilyLetterAsync && sidelined[0]) {
+        WorldLifeAI.generateFamilyLetterAsync(s, 'single_heir_will', sidelined[0], { chosenHeirName: chosen.name });
+      }
       if (window.KarmaEndings && KarmaEndings.adjustAlignment) KarmaEndings.adjustAlignment({ stress: 8 });
     }
     GameState.addJournalEntry(`📜 Wasiat rasmi dikemas kini: ${chosen.name} ditetapkan sebagai Pewaris Tunggal bagi harta pusaka peribadi.`);

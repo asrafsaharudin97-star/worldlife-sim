@@ -911,8 +911,24 @@ window.CareerModals = {
       });
 
       document.querySelectorAll('.career-apply-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const res = EduCareerEngine.applyForCareer(btn.dataset.careerId);
+        btn.addEventListener('click', async () => {
+          const careerId = btn.dataset.careerId;
+          const jobObj = ((s.careerMarket && s.careerMarket.listings) || []).find(j => j && j.id === careerId) || null;
+          if (jobObj && window.EduCareerEngine && typeof EduCareerEngine.isExecutiveRole === 'function' && EduCareerEngine.isExecutiveRole(jobObj) && typeof EduCareerEngine.fetchExecutiveInterviewQuestionsAsync === 'function') {
+            if (btn.disabled) return;
+            const origHtml = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = '<span class="ai-icon">⏳</span><div class="ai-text"><span class="ai-title">⏳ Menyediakan Panel Temuduga...</span></div>';
+            try {
+              const questions = await EduCareerEngine.fetchExecutiveInterviewQuestionsAsync(s, jobObj);
+              this.showExecutiveInterviewModal(s, jobObj, questions);
+              return;
+            } catch (_) {
+              btn.disabled = false;
+              btn.innerHTML = origHtml;
+            }
+          }
+          const res = EduCareerEngine.applyForCareer(careerId);
           App.renderAll();
           if (res.interviewEvent) {
             this._browsingNewJob = false;
@@ -1343,5 +1359,71 @@ window.CareerModals = {
     };
 
     renderQuestion();
+  },
+
+  showExecutiveInterviewModal(s, job, questions) {
+    if (!s || !job || !Array.isArray(questions) || questions.length === 0) {
+      this.showHub('jobs');
+      return;
+    }
+    const letters = ['A', 'B', 'C', 'D'];
+    let idx = 0;
+    let score = 0;
+
+    const renderStep = () => {
+      const qObj = questions[idx];
+      Modals.open({
+        icon: '💼',
+        title: `Temuduga Eksekutif — ${job.title}`,
+        subtitle: `Soalan ${idx + 1} daripada ${questions.length}`,
+        bodyHtml: `
+          <div class="info-banner" style="font-size:12.5px;line-height:1.5;margin-bottom:12px;">
+            <strong>${Utils.escapeHtml(qObj.q)}</strong>
+          </div>
+          <div class="action-list">
+            ${(qObj.options || []).map((opt, optIdx) => `
+              <button type="button" class="action-item btn-exec-iv-opt" data-opt="${optIdx}">
+                <span class="ai-icon" style="font-weight:700;font-size:13px;">${letters[optIdx] || (optIdx + 1)}</span>
+                <div class="ai-text">
+                  <span class="ai-title" style="font-weight:500;line-height:1.4;">${Utils.escapeHtml(opt)}</span>
+                </div>
+              </button>
+            `).join('')}
+          </div>
+        `
+      });
+
+      document.querySelectorAll('.btn-exec-iv-opt').forEach(b => {
+        b.addEventListener('click', () => {
+          const picked = Number(b.dataset.opt);
+          if (picked === Number(qObj.correctIdx)) score += 1;
+          idx += 1;
+          if (idx < questions.length) {
+            renderStep();
+          } else {
+            const evalRes = EduCareerEngine.evaluateExecutiveInterview(s, job, score);
+            App.renderAll();
+            Modals.open({
+              icon: evalRes.passed ? '🎉' : '📋',
+              title: evalRes.passed ? 'Lulus Temuduga Eksekutif' : 'Keputusan Temuduga Eksekutif',
+              subtitle: `${job.title} • Skor ${score}/${questions.length}`,
+              bodyHtml: `
+                <div class="info-banner" style="font-size:12.5px;line-height:1.5;margin-bottom:12px;">
+                  ${Utils.escapeHtml(evalRes.msg)}
+                </div>
+                <button type="button" class="primary-btn" id="btn-exec-iv-done" style="width:100%;">Selesai</button>
+              `
+            });
+            const doneBtn = document.getElementById('btn-exec-iv-done');
+            if (doneBtn) doneBtn.addEventListener('click', () => {
+              if (evalRes.passed) this._browsingNewJob = false;
+              this.showHub('jobs');
+            });
+          }
+        });
+      });
+    };
+
+    renderStep();
   }
 };

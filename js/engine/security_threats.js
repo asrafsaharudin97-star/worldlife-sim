@@ -97,6 +97,9 @@ window.SecurityThreats = {
       `🚪 Anda membuang ${child.name} daripada keluarga dan menggugurkan semua hak warisannya. Hubungan kekeluargaan kini terputus secara rasmi.`,
       'warning'
     );
+    if (window.WorldLifeAI && WorldLifeAI.generateFamilyLetterAsync) {
+      WorldLifeAI.generateFamilyLetterAsync(s, 'disown_child', child, {});
+    }
     GameState.save();
     return { ok: true, msg: `${child.name} telah dibuang daripada keluarga dan hilang hak warisan.` };
   },
@@ -145,6 +148,9 @@ window.SecurityThreats = {
         `🤝 ${rel.name} akhirnya sudi menerima pelawaan anda untuk kembali ke pangkuan keluarga. Hubungan kalian mula dipulihkan secara perlahan.`,
         'milestone'
       );
+      if (window.WorldLifeAI && WorldLifeAI.generateFamilyLetterAsync) {
+        WorldLifeAI.generateFamilyLetterAsync(s, 'reconcile_child', rel, { accepted: true });
+      }
       GameState.save();
       const m = `${rel.name} akhirnya sudi menerima pelawaan anda untuk kembali ke pangkuan keluarga!`;
       return { ok: true, accepted: true, msg: m, message: m };
@@ -156,6 +162,9 @@ window.SecurityThreats = {
       `💔 ${rel.name} menolak pelawaan anda. Luka lama masih mendalam dan dia enggan kembali buat masa ini.`,
       'warning'
     );
+    if (window.WorldLifeAI && WorldLifeAI.generateFamilyLetterAsync) {
+      WorldLifeAI.generateFamilyLetterAsync(s, 'reconcile_child', rel, { accepted: false });
+    }
     GameState.save();
     const m = `${rel.name} menolak pelawaan anda. Luka lama masih mendalam dan dia enggan kembali buat masa ini.`;
     return { ok: true, accepted: false, msg: m, message: m };
@@ -222,7 +231,7 @@ window.SecurityThreats = {
     const thr = s.threats.find(t => t && t.id === threatId && !t.resolved);
     if (!thr) return { ok: false, msg: 'Fail kes tidak ditemui.' };
     thr.optInStatus = 'active';
-    GameState.addJournalEntry(`📁 Anda membuka semula Fail Kes Legasi melibatkan ${thr.relationType} untuk siasatan lanjut.`);
+    GameState.addJournalEntry('📁 Anda membuka semula Fail Kes Legasi untuk siasatan lanjut.');
     GameState.save();
     return { ok: true, msg: 'Fail Kes Legasi diaktifkan untuk siasatan.' };
   },
@@ -240,15 +249,70 @@ window.SecurityThreats = {
 
   MAX_INVESTIGATIONS_PER_THREAT: 10,
 
+  AI_WORKER_URL: (window.AINarrator && window.AINarrator.ENDPOINT)
+    ? window.AINarrator.ENDPOINT
+    : 'https://worldlife-ai.asraf-saharudin97.workers.dev/',
+
+  buildDeductiveClueData(s, threat) {
+    const suspects = this.ensureCaseSuspects(s, threat);
+    const rels = (s && Array.isArray(s.relationships)) ? s.relationships : [];
+    const culpritRel = rels.find(r => r && r.id === threat.targetId) || null;
+    const culpritName = String((culpritRel && culpritRel.name) || threat.targetName || 'Individu Misteri');
+    const genderText = (culpritRel && culpritRel.gender === 'F') ? 'wanita' : 'lelaki';
+    const nextStep = (threat.cluesFound || 0) + 1;
+    const req = Math.max(1, Number(threat.cluesRequired) || 3);
+
+    let stage = 'Samar';
+    if (nextStep >= req || nextStep >= this.MAX_INVESTIGATIONS_PER_THREAT) {
+      stage = 'Bukti Kukuh';
+    } else if (nextStep >= Math.ceil(req / 2)) {
+      stage = 'Mencurigakan';
+    }
+
+    if (stage === 'Samar') {
+      const factSummary = `Dalang mempunyai akses dalaman rumah (ahli keluarga, bukan orang luar) dan berjantina ${genderText}.`;
+      const fallbackText = `Kesan masuk tanpa paksaan menunjukkan dalang mengenali selok-belok rumah anda (orang dalam keluarga), dan saksi mengesahkan susuk tubuhnya adalah seorang ${genderText}.`;
+      return { stage, factSummary, fallbackText, culpritName };
+    }
+
+    if (stage === 'Mencurigakan') {
+      const motiveRaw = String(threat.motive || '').toLowerCase();
+      const motiveHint = motiveRaw.includes('wasiat')
+        ? 'pertikaian wasiat pewaris tunggal'
+        : (motiveRaw.includes('dibuang') ? 'dendam lama akibat dibuang daripada keluarga' : 'dendam peribadi yang mendalam');
+      const existingLog = Array.isArray(threat.cluesLog) ? threat.cluesLog.join(' ') : '';
+      const decoys = suspects.filter(x => x && !x.isCulprit && !x.cleared);
+      const alibiSuspect = decoys.find(d => !existingLog.includes(d.name)) || decoys[0] || null;
+      const alibiFact = alibiSuspect
+        ? ` Alibi kukuh menyingkirkan ${alibiSuspect.name} (${alibiSuspect.roleLabel}) daripada senarai suspek.`
+        : '';
+      const alibiText = alibiSuspect
+        ? ` Selain itu, semakan alibi kukuh mengesahkan ${alibiSuspect.name} tidak terlibat dalam insiden ini.`
+        : '';
+      const factSummary = `Motif utama berkait rapat dengan ${motiveHint}.${alibiFact}`;
+      const fallbackText = `Jejak komunikasi dan latar belakang kes mengaitkan motif dengan ${motiveHint}.${alibiText}`;
+      return { stage, factSummary, fallbackText, culpritName };
+    }
+
+    const rawAge = Number(culpritRel && culpritRel.age) || 25;
+    const minAge = Math.max(15, rawAge - 3);
+    const maxAge = rawAge + 3;
+    const ageRange = `${minAge} hingga ${maxAge} tahun`;
+    const initial = culpritName.trim().charAt(0).toUpperCase() || 'A';
+    const factSummary = `Dalang berusia dalam lingkungan ${ageRange} dan pangkal namanya bermula dengan huruf "${initial}". Jangan sebut nama penuh.`;
+    const fallbackText = `Profil forensik dan rekod panggilan mengecilkan sasaran kepada individu berusia sekitar ${ageRange} dengan pangkal nama huruf "${initial}".`;
+    return { stage, factSummary, fallbackText, culpritName };
+  },
+
   investigateThreat(s, threatId) {
     if (!s) return { ok: false, msg: 'Keadaan watak tidak sah.' };
     this.ensureFields(s);
     if (s.prison && s.prison.inPrison) return { ok: false, msg: 'Siasatan disekat semasa dalam tahanan.' };
-    if (s.investigatedThreatThisYear || s.lastInvestigatedYear === s.year) {
-      return { ok: false, msg: 'Siasatan ancaman hanya boleh dilakukan sekali setahun. Tunggu tahun hadapan untuk petunjuk seterusnya.' };
-    }
     const thr = s.threats.find(t => t && t.id === threatId && !t.resolved);
     if (!thr) return { ok: false, msg: 'Kes ancaman tidak ditemui.' };
+    if (thr.lastInvestigatedAge === s.age || s.investigatedThreatThisYear || s.lastInvestigatedYear === s.year) {
+      return { ok: false, msg: 'Siasatan bagi kes ini sudah dijalankan tahun ini. Sambung semula tahun hadapan.' };
+    }
     const maxInv = this.MAX_INVESTIGATIONS_PER_THREAT;
     thr.maxInvestigations = maxInv;
     thr.investigationCount = Math.max(0, Math.min(maxInv, Number(thr.investigationCount ?? thr.cluesFound ?? 0) || 0));
@@ -264,13 +328,15 @@ window.SecurityThreats = {
     if ((s.money || 0) < fee) {
       return { ok: false, msg: `Baki tidak mencukupi — kos siasatan persendirian ialah ${Utils.formatMoney(fee, s.countryId)}.` };
     }
+    const clueData = this.buildDeductiveClueData(s, thr);
     s.money -= fee;
     if (window.GameState && GameState.logCashFlow) GameState.logCashFlow(s, -fee, 'Yuran Siasatan Persendirian', 'guaman');
+    thr.lastInvestigatedAge = s.age;
     s.investigatedThreatThisYear = true;
     s.lastInvestigatedYear = s.year;
     thr.investigationCount = Math.min(maxInv, thr.investigationCount + 1);
     thr.cluesFound = Math.min(maxInv, (thr.cluesFound || 0) + 1);
-    const clueText = Utils.pick(this.SUBTLE_CLUES);
+    const clueText = clueData.fallbackText;
     if (!Array.isArray(thr.cluesLog)) thr.cluesLog = [];
     thr.cluesLog.push(`Tahun ${s.year}: ${clueText}`);
 
@@ -282,12 +348,97 @@ window.SecurityThreats = {
       thr.status = 'vague';
     }
 
-    const finalNote = thr.investigationCount >= maxInv
-      ? ` Siasatan ke-${maxInv}/${maxInv} selesai — identiti dalang dan bukti kukuh kini sedia untuk Laporan Polis!`
+    const finalNote = thr.status === 'strong'
+      ? ' Bukti kukuh telah dikumpulkan. Anda kini boleh meneliti semua petunjuk dan menuduh suspek kepada pihak polis.'
       : '';
     GameState.addJournalEntry(`🔎 Siasatan kes ancaman (${thr.investigationCount}/${maxInv} • ${this.STATUS_LABELS[thr.status]}): ${clueText}${finalNote}`);
     GameState.save();
-    return { ok: true, status: thr.status, msg: `Siasatan ${thr.investigationCount}/${maxInv} selesai! Status bukti: ${this.STATUS_LABELS[thr.status]}.${finalNote}` };
+    return { ok: true, status: thr.status, clue: clueText, msg: `Siasatan ${thr.investigationCount}/${maxInv} selesai! Status bukti: ${this.STATUS_LABELS[thr.status]}.${finalNote}` };
+  },
+
+  async investigateThreatAsync(s, threatId) {
+    if (!s) return { ok: false, msg: 'Keadaan watak tidak sah.' };
+    this.ensureFields(s);
+    if (s.prison && s.prison.inPrison) return { ok: false, msg: 'Siasatan disekat semasa dalam tahanan.' };
+    const thr = s.threats.find(t => t && t.id === threatId && !t.resolved);
+    if (!thr) return { ok: false, msg: 'Kes ancaman tidak ditemui.' };
+    if (thr.lastInvestigatedAge === s.age || s.investigatedThreatThisYear || s.lastInvestigatedYear === s.year) {
+      return { ok: false, msg: 'Siasatan bagi kes ini sudah dijalankan tahun ini. Sambung semula tahun hadapan.' };
+    }
+    const maxInv = this.MAX_INVESTIGATIONS_PER_THREAT;
+    thr.maxInvestigations = maxInv;
+    thr.investigationCount = Math.max(0, Math.min(maxInv, Number(thr.investigationCount ?? thr.cluesFound ?? 0) || 0));
+    thr.cluesRequired = Math.max(1, Math.min(maxInv, Number(thr.cluesRequired) || maxInv));
+    if (thr.status === 'strong') return { ok: false, msg: 'Kes ini sudah mencapai tahap Bukti Kukuh — anda boleh terus membuat Laporan Polis.' };
+    if (thr.investigationCount >= maxInv) {
+      thr.status = 'strong';
+      GameState.save();
+      return { ok: false, msg: 'Had maksimum 10 kali siasatan telah dicapai — bukti sudah mencukupi untuk Laporan Polis.' };
+    }
+
+    const fee = Utils.usdToLocal(1800, s.countryId || 'MY');
+    if ((s.money || 0) < fee) {
+      return { ok: false, msg: `Baki tidak mencukupi — kos siasatan persendirian ialah ${Utils.formatMoney(fee, s.countryId)}.` };
+    }
+
+    const clueData = this.buildDeductiveClueData(s, thr);
+    if (!Array.isArray(thr.cluesLog)) thr.cluesLog = [];
+    s.money -= fee;
+    if (window.GameState && GameState.logCashFlow) GameState.logCashFlow(s, -fee, 'Yuran Siasatan Persendirian', 'guaman');
+    thr.lastInvestigatedAge = s.age;
+    s.investigatedThreatThisYear = true;
+    s.lastInvestigatedYear = s.year;
+    thr.investigationCount = Math.min(maxInv, thr.investigationCount + 1);
+    thr.cluesFound = Math.min(maxInv, (thr.cluesFound || 0) + 1);
+
+    let clueText = clueData.fallbackText;
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 5000);
+      const res = await fetch(this.AI_WORKER_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          mode: 'investigation_clue',
+          stage: clueData.stage,
+          factSummary: clueData.factSummary,
+          culpritName: clueData.culpritName,
+          avoidClues: thr.cluesLog,
+          nonce: Date.now()
+        }),
+        signal: controller.signal
+      });
+      clearTimeout(timer);
+      if (res && res.ok) {
+        const data = await res.json();
+        const candidate = data && typeof data.clue === 'string' ? data.clue.trim() : '';
+        const leaksName = candidate && clueData.culpritName
+          && candidate.toLowerCase().includes(clueData.culpritName.toLowerCase());
+        const isDuplicate = candidate && thr.cluesLog.some(c => c.includes(candidate));
+        if (candidate && !leaksName && !isDuplicate) {
+          clueText = candidate;
+        }
+      }
+    } catch (_) {
+      // Fallback senyap ke clueData.fallbackText jika luar talian atau timeout
+    }
+
+    thr.cluesLog.push(`Tahun ${s.year}: ${clueText}`);
+
+    if (thr.investigationCount >= maxInv || thr.cluesFound >= thr.cluesRequired) {
+      thr.status = 'strong';
+    } else if (thr.cluesFound >= Math.ceil(thr.cluesRequired / 2)) {
+      thr.status = 'suspicious';
+    } else {
+      thr.status = 'vague';
+    }
+
+    const finalNote = thr.status === 'strong'
+      ? ' Bukti kukuh telah dikumpulkan. Anda kini boleh meneliti semua petunjuk dan menuduh suspek kepada pihak polis.'
+      : '';
+    GameState.addJournalEntry(`🔎 Siasatan kes ancaman (${thr.investigationCount}/${maxInv} • ${this.STATUS_LABELS[thr.status]}): ${clueText}${finalNote}`);
+    GameState.save();
+    return { ok: true, status: thr.status, clue: clueText, msg: `Siasatan ${thr.investigationCount}/${maxInv} selesai! Status bukti: ${this.STATUS_LABELS[thr.status]}.${finalNote}` };
   },
 
   reportThreatToPolice(s, threatId, chosenSuspectName) {
@@ -320,10 +471,12 @@ window.SecurityThreats = {
   ensureCaseSuspects(s, threat) {
     if (!threat) return [];
     if (Array.isArray(threat.suspects) && threat.suspects.length >= 3) return threat.suspects;
+    const rawRole = String(threat.relationType || 'Ahli Keluarga');
+    const neutralCulpritRole = /bekas anak|dibuang/i.test(rawRole) ? 'Ahli Keluarga' : (/anak/i.test(rawRole) ? 'Anak' : rawRole);
     const list = [{
       id: `susp_c_${threat.id}`,
       name: threat.targetName || 'Individu Misteri',
-      roleLabel: threat.relationType || 'Kenalan',
+      roleLabel: neutralCulpritRole,
       relId: threat.targetId || null,
       isCulprit: true,
       cleared: false
@@ -332,21 +485,27 @@ window.SecurityThreats = {
     const rels = (s && Array.isArray(s.relationships))
       ? s.relationships.filter(r => r && r.alive !== false && r.id !== threat.targetId && !usedNames.has(r.name))
       : [];
-    rels.slice(0, 2).forEach((r, idx) => {
+    const prioritizedRels = rels.slice().sort((a, b) => {
+      const aChild = /anak/i.test(a.role || '') ? 0 : 1;
+      const bChild = /anak/i.test(b.role || '') ? 0 : 1;
+      return aChild - bChild;
+    });
+    prioritizedRels.slice(0, 2).forEach((r, idx) => {
       usedNames.add(r.name);
+      const safeRole = /dibuang/i.test(r.role || '') ? 'Ahli Keluarga' : (/anak/i.test(r.role || '') ? 'Anak' : (r.role || 'Ahli Keluarga'));
       list.push({
         id: `susp_r_${idx}_${r.id}`,
         name: r.name,
-        roleLabel: r.role || 'Kenalan',
+        roleLabel: safeRole,
         relId: r.id,
         isCulprit: false,
         cleared: false
       });
     });
     const npcDecoys = [
-      { name: 'Rakan Niaga Lama', roleLabel: 'Rakan Perniagaan' },
-      { name: 'Bekas Pengurus Aset', roleLabel: 'Urusan Kewangan' },
-      { name: 'Orang Dalam Pejabat', roleLabel: 'Rakan Sekerja' }
+      { name: 'Hafiz Rahman', roleLabel: 'Rakan Niaga Lama' },
+      { name: 'Daniel Lim', roleLabel: 'Bekas Pengurus Aset' },
+      { name: 'Farah Nabila', roleLabel: 'Orang Dalam Pejabat' }
     ];
     for (let i = 0; i < npcDecoys.length && list.length < 4; i++) {
       if (usedNames.has(npcDecoys[i].name)) continue;
@@ -473,9 +632,10 @@ window.SecurityThreats = {
     if (activeThreats.length === 0) return null;
 
     const thr = Utils.pick(activeThreats);
+    const caseNum = activeThreats.indexOf(thr) + 1;
     if (Utils.chance(0.45)) {
       const clue = Utils.pick(this.SUBTLE_CLUES);
-      GameState.addJournalEntry(`👁️ Firasat tidak sedap hati: ${clue}`, 'warning');
+      GameState.addJournalEntry(`👁️ Firasat tidak sedap hati (Kes #${caseNum}): ${clue}`, 'warning');
     }
 
     // Serangan fizikal / cubaan bunuh dendam HANYA dibenarkan untuk umur 18 tahun ke atas

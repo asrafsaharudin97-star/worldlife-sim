@@ -564,6 +564,9 @@ window.Sim = {
         'warning'
       );
       GameState.archiveCurrentLife();
+      if (window.WorldLifeAI && WorldLifeAI.generateCharacterObituaryAsync) {
+        WorldLifeAI.generateCharacterObituaryAsync(s);
+      }
       GameState.save();
       return { event: null, died: true };
     }
@@ -592,6 +595,22 @@ window.Sim = {
     const immigrationEnforcement = s._pendingImmigrationEnforcement || null;
     s._pendingImmigrationEnforcement = null;
 
+    // Pencetus Berita Viral #4: Pencapaian nilai bersih peribadi/Yayasan melepasi bilionair kali pertama
+    if (!s.billionaireNewsTriggered && window.WorldLifeAI && WorldLifeAI.triggerBreakingNewsAsync) {
+      const personalNw = (window.GameState && GameState.getNetWorth) ? GameState.getNetWorth() : (s.money || 0);
+      const trustNw = (window.LegalInheritanceEngine && LegalInheritanceEngine.getTrustNetWorth)
+        ? LegalInheritanceEngine.getTrustNetWorth(s) : 0;
+      const totalUsd = Utils.localToUsd(Math.max(0, personalNw) + Math.max(0, trustNw), s.countryId || 'MY');
+      if (totalUsd >= 1000000000) {
+        s.billionaireNewsTriggered = true;
+        WorldLifeAI.triggerBreakingNewsAsync(
+          s,
+          'billionaire_milestone',
+          `${s.name} mencapai nilai bersih ${Utils.formatMoney(personalNw + trustNw, s.countryId || 'MY', true)} dan menyertai kelab bilionair.`
+        );
+      }
+    }
+
     GameState.save();
     return {
       event,
@@ -610,6 +629,9 @@ window.Sim = {
     s.alive = false;
     s.causeOfDeath = cause || 'Sebab tidak diketahui';
     GameState.archiveCurrentLife();
+    if (window.WorldLifeAI && WorldLifeAI.generateCharacterObituaryAsync) {
+      WorldLifeAI.generateCharacterObituaryAsync(s);
+    }
     GameState.save();
   },
 

@@ -1077,6 +1077,10 @@ window.Modals = {
       const r = SecurityThreats.disownChild(s, rel.id);
       App.toast(r.msg, r.ok ? 'warning' : 'error');
       App.renderAll();
+      if (r.ok && s.lastFamilyLetter && !s.lastFamilyLetter.seen) {
+        this.showFamilyLetterModal(() => this.showRelDetail(rel.id));
+        return;
+      }
       this.showRelDetail(rel.id);
     });
     const reconcileBtn = document.getElementById('btn-rel-reconcile-child');
@@ -1085,6 +1089,10 @@ window.Modals = {
         const r = SecurityThreats.reconcileDisownedChild(s, rel.id);
         App.toast(r.message || r.msg, r.ok && r.accepted ? 'success' : (r.ok ? 'warning' : 'error'));
         App.renderAll();
+        if (r.ok && s.lastFamilyLetter && !s.lastFamilyLetter.seen) {
+          this.showFamilyLetterModal(() => this.showRelDetail(rel.id));
+          return;
+        }
         this.showRelDetail(rel.id);
       });
     }
@@ -2207,10 +2215,10 @@ window.Modals = {
 
         ${legacyPending.length > 0 ? `
           <div class="section-heading">📁 Fail Kes Legasi (${legacyPending.length})</div>
-          ${legacyPending.map(t => `
+          ${legacyPending.map((t, lIdx) => `
             <div class="migration-card" style="border-color:#f59e0b;margin-bottom:8px;padding:10px;">
               <div class="mig-head">
-                <div class="mig-title">📁 Fail Kes Legasi (${Utils.escapeHtml(t.relationType)})</div>
+                <div class="mig-title">📁 Fail Kes Legasi #${lIdx + 1}</div>
                 <span class="cat-badge" style="background:#fef3c7;color:#92400e;">Pilihan Pewaris</span>
               </div>
               <div style="font-size:11.5px;color:#475569;margin:6px 0;">Motif: ${Utils.escapeHtml(t.motive)}</div>
@@ -2225,13 +2233,13 @@ window.Modals = {
         <div class="section-heading">🚨 Ancaman Aktif &amp; Siasatan (${activeThreats.length})</div>
         ${activeThreats.length === 0 ? `
           <div class="info-banner" style="font-size:12px;">Tiada ancaman dendam aktif dikesan buat masa ini.</div>
-        ` : activeThreats.map(t => {
+        ` : activeThreats.map((t, idx) => {
           const compLabel = SecurityThreats.COMPLEXITY_LABELS[t.complexity] || 'Sederhana';
           const stLabel = SecurityThreats.STATUS_LABELS[t.status] || 'Samar';
           const isStrong = t.status === 'strong';
           const maxInv = SecurityThreats.MAX_INVESTIGATIONS_PER_THREAT || 10;
           const invCount = Math.max(0, Math.min(maxInv, Number(t.investigationCount ?? t.cluesFound ?? 0) || 0));
-          const invDoneThisYear = Boolean(s.investigatedThreatThisYear || s.lastInvestigatedYear === s.year);
+          const invDoneThisYear = Boolean(t.lastInvestigatedAge === s.age || s.investigatedThreatThisYear || s.lastInvestigatedYear === s.year);
           const invDisabled = isStrong || invDoneThisYear || invCount >= maxInv;
           const invBtnLabel = isStrong
             ? '✓ Bukti Kukuh'
@@ -2239,7 +2247,7 @@ window.Modals = {
           return `
             <div class="migration-card" style="border-color:${isStrong ? 'var(--green)' : '#f59e0b'};margin-bottom:8px;padding:10px;">
               <div class="mig-head">
-                <div class="mig-title">👁️ Kes Ancaman (${Utils.escapeHtml(t.relationType)})</div>
+                <div class="mig-title">👁️ Kes Ancaman #${idx + 1}</div>
                 <span class="cat-badge" style="background:${isStrong ? 'var(--green-soft)' : '#fef3c7'};color:${isStrong ? '#166534' : '#92400e'};">${stLabel}</span>
               </div>
               <div style="font-size:11.5px;color:var(--text-secondary);margin:5px 0;">
@@ -2287,10 +2295,22 @@ window.Modals = {
       App.toast(r.msg, r.ok ? 'success' : 'error');
       reopen();
     }));
-    document.querySelectorAll('.btn-sec-investigate').forEach(b => b.addEventListener('click', () => {
-      const r = SecurityThreats.investigateThreat(s, b.dataset.tid);
-      App.toast(r.msg, r.ok ? 'success' : 'error');
-      reopen();
+    document.querySelectorAll('.btn-sec-investigate').forEach(b => b.addEventListener('click', async () => {
+      if (b.disabled) return;
+      const origHtml = b.innerHTML;
+      b.disabled = true;
+      b.textContent = '⏳ Menganalisis Petunjuk...';
+      try {
+        const r = typeof SecurityThreats.investigateThreatAsync === 'function'
+          ? await SecurityThreats.investigateThreatAsync(s, b.dataset.tid)
+          : SecurityThreats.investigateThreat(s, b.dataset.tid);
+        App.toast(r.msg, r.ok ? 'success' : 'error');
+      } catch (_) {
+        b.innerHTML = origHtml;
+        App.toast('Siasatan gagal dijalankan buat sementara waktu.', 'error');
+      } finally {
+        reopen();
+      }
     }));
     document.querySelectorAll('.btn-sec-report').forEach(b => b.addEventListener('click', () => {
       const thr = (s.threats || []).find(x => x && x.id === b.dataset.tid && !x.resolved);
@@ -2304,6 +2324,37 @@ window.Modals = {
     }));
     const backBtn = document.getElementById('btn-sec-back');
     if (backBtn) backBtn.addEventListener('click', () => { if (typeof onBack === 'function') onBack(); else this.showRelationships(); });
+  },
+
+  showFamilyLetterModal(onClose = null) {
+    const s = GameState.current;
+    const letter = s && s.lastFamilyLetter;
+    if (!letter || !letter.body) {
+      if (typeof onClose === 'function') onClose();
+      return;
+    }
+    this.open({
+      icon: '✉️',
+      title: `Nota daripada ${letter.senderName || 'Ahli Keluarga'}`,
+      subtitle: 'Kiriman Peribadi Keluarga',
+      bodyHtml: `
+        <div class="info-banner" style="background:#fdfbf7;border-color:#d6cbb8;border-left:4px solid #64748b;color:#1e293b;font-size:12.5px;line-height:1.6;margin-bottom:12px;">
+          <div style="font-weight:700;margin-bottom:6px;">${Utils.escapeHtml(letter.salutation || 'Kepada Anda,')}</div>
+          <div>${Utils.escapeHtml(letter.body)}</div>
+          <div style="margin-top:8px;font-size:11.5px;color:#475569;text-align:right;">— ${Utils.escapeHtml(letter.senderName || 'Ahli Keluarga')}</div>
+        </div>
+        <button type="button" class="primary-btn" id="btn-family-letter-close" style="width:100%;">Tutup Surat</button>
+      `
+    });
+    const closeBtn = document.getElementById('btn-family-letter-close');
+    if (closeBtn) closeBtn.addEventListener('click', () => {
+      if (s.lastFamilyLetter) {
+        s.lastFamilyLetter.seen = true;
+        GameState.save();
+      }
+      if (typeof onClose === 'function') onClose();
+      else this.close();
+    });
   },
 
   showSuspectAccusationModal(threatId, onBack = null) {
@@ -3018,6 +3069,10 @@ window.Modals = {
       const res = LegalInheritanceEngine.setSoleHeirWill(s, sel ? sel.value : null);
       App.toast(res.msg, res.ok ? 'success' : 'error');
       App.renderAll();
+      if (res.ok && s.lastFamilyLetter && !s.lastFamilyLetter.seen) {
+        this.showFamilyLetterModal(() => this.showWasiatModal(onBack));
+        return;
+      }
       this.showWasiatModal(onBack);
     });
     document.querySelectorAll('.btn-trust-in-asset').forEach(btn => {

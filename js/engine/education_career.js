@@ -2218,5 +2218,107 @@ window.EduCareerEngine = {
         }] : [])
       ]
     };
+  },
+
+  isExecutiveRole(job) {
+    if (!job || !job.title) return false;
+    const t = String(job.title).toLowerCase();
+    return /(ceo|chief|pengarah|naib presiden|vice president|pengurus besar|general manager|eksekutif kanan|executive|presiden|president)/.test(t)
+      || Number(job.baseSalaryUsd || job.salaryUsd || 0) >= 120000;
+  },
+
+  async fetchExecutiveInterviewQuestionsAsync(s, job) {
+    const jobTitle = (job && job.title) ? String(job.title) : 'Jawatan Eksekutif';
+    const industry = (job && (job.industry || job.category)) ? String(job.industry || job.category) : 'Korporat';
+    const c = (window.COUNTRIES_DATA && s && s.countryId) ? COUNTRIES_DATA[s.countryId] : null;
+    const country = c ? c.name : ((s && s.countryId) || 'Malaysia');
+    if (s && !Array.isArray(s.usedExecIvQuestions)) s.usedExecIvQuestions = [];
+
+    const fallbackQuestions = [
+      {
+        q: `Jika keuntungan syarikat jatuh mendadak pada suku pertama anda sebagai ${jobTitle}, apakah keutamaan pertama anda?`,
+        options: [
+          'Audit aliran tunai, kenal pasti punca kebocoran kos, dan susun pelan pemulihan berfasa.',
+          'Membekukan semua komunikasi dengan lembaga pengarah sehingga keadaan pulih sendiri.',
+          'Menjual aset teras syarikat secara tergesa-gesa tanpa penilaian risiko.'
+        ],
+        correctIdx: 0
+      },
+      {
+        q: 'Bagaimana anda menguruskan konflik strategik antara dua ketua jabatan utama?',
+        options: [
+          'Memihak kepada jabatan yang paling lantang bersuara.',
+          'Mengadakan sesi data terbuka, menyelaraskan sasaran bersama, dan membuat keputusan berasaskan impak jangka panjang.',
+          'Membiarkan mereka menyelesaikan sendiri tanpa sebarang garis panduan.'
+        ],
+        correctIdx: 1
+      },
+      {
+        q: 'Apakah prinsip tadbir urus paling penting apabila meluluskan pelaburan bernilai besar?',
+        options: [
+          'Meluluskan segera berdasarkan gerak hati semata-mata.',
+          'Mengabaikan semakan pematuhan demi mengejar tarikh akhir.',
+          'Menilai pulangan terlaras risiko, semakan pematuhan menyeluruh, dan pelan keluar yang jelas.'
+        ],
+        correctIdx: 2
+      }
+    ];
+
+    let questions = fallbackQuestions;
+    if (window.WorldLifeAI && WorldLifeAI.requestStructured) {
+      const data = await WorldLifeAI.requestStructured({
+        mode: 'executive_iv',
+        jobTitle,
+        industry,
+        country,
+        avoidQuestions: (s && Array.isArray(s.usedExecIvQuestions)) ? s.usedExecIvQuestions.slice(-20) : []
+      }, 5000);
+
+      if (data && Array.isArray(data.questions) && data.questions.length >= 3) {
+        const valid = data.questions.slice(0, 3).every(item =>
+          item && typeof item.q === 'string' && Array.isArray(item.options) && item.options.length >= 3 && typeof item.correctIdx === 'number'
+        );
+        if (valid) questions = data.questions.slice(0, 3);
+      }
+    }
+
+    if (s && Array.isArray(s.usedExecIvQuestions)) {
+      questions.forEach(item => {
+        if (item.q && !s.usedExecIvQuestions.includes(item.q)) {
+          s.usedExecIvQuestions.push(item.q);
+        }
+      });
+      if (s.usedExecIvQuestions.length > 20) {
+        s.usedExecIvQuestions = s.usedExecIvQuestions.slice(-20);
+      }
+      if (window.GameState && GameState.save) GameState.save();
+    }
+
+    return questions;
+  },
+
+  evaluateExecutiveInterview(s, job, score) {
+    if (!s || !job) return { ok: false, passed: false, msg: 'Maklumat temuduga tidak sah.' };
+    if (!s.execIvCooldowns || typeof s.execIvCooldowns !== 'object') s.execIvCooldowns = {};
+    const jobKey = String(job.id || job.title || 'exec');
+    if (s.execIvCooldowns[jobKey] === s.age) {
+      return { ok: false, passed: false, msg: 'Anda sudah menghadiri temuduga eksekutif bagi jawatan ini tahun ini. Cuba lagi tahun hadapan.' };
+    }
+    s.execIvCooldowns[jobKey] = s.age;
+
+    const passed = Number(score) >= 2;
+    if (passed) {
+      if (typeof this.applyForJob === 'function' && job.id) {
+        const res = this.applyForJob(s, job.id, { skipInterview: true });
+        if (res && res.ok) return { ok: true, passed: true, msg: `Tahniah! Anda lulus temuduga eksekutif (${score}/3) dan ditawarkan jawatan ${job.title}.` };
+      }
+      GameState.addJournalEntry(`💼 Anda lulus cemerlang dalam temuduga eksekutif (${score}/3) bagi jawatan ${job.title}!`, 'milestone');
+      GameState.save();
+      return { ok: true, passed: true, msg: `Tahniah! Anda lulus temuduga eksekutif (${score}/3) untuk jawatan ${job.title}.` };
+    }
+
+    GameState.addJournalEntry(`📋 Permohonan jawatan eksekutif ${job.title} tidak berjaya (${score}/3). Anda boleh memohon semula tahun hadapan.`, 'warning');
+    GameState.save();
+    return { ok: false, passed: false, msg: `Maaf, keputusan temuduga (${score}/3) belum mencapai tahap kelulusan. Cuba mohon semula tahun hadapan.` };
   }
 };

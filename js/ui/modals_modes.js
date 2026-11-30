@@ -345,6 +345,14 @@ window.ModeModals = {
 
         ${posthumousHtml}
 
+        ${(s.obituary && s.obituary.headline && s.obituary.body) ? `
+          <div class="obituary-box" style="background:#fdfbf7;border:1px solid #d6cbb8;border-left:4px solid #475569;color:#1e293b;margin-bottom:10px;text-align:left;">
+            <div style="font-size:10px;letter-spacing:0.08em;text-transform:uppercase;color:#64748b;margin-bottom:4px;">📰 Keratan Obituari &amp; Kronik Legasi</div>
+            <div style="font-family:Georgia,serif;font-size:14px;font-weight:700;color:#0f172a;margin-bottom:6px;line-height:1.35;">${Utils.escapeHtml(s.obituary.headline)}</div>
+            <div style="font-size:12px;line-height:1.55;color:#334155;">${Utils.escapeHtml(s.obituary.body)}</div>
+          </div>
+        ` : ''}
+
         <div class="obituary-box">
           <strong>📰 Bagaimana Dunia Mengingati Anda</strong><br/>
           ${Utils.escapeHtml(ending.publicMemory)}<br/>

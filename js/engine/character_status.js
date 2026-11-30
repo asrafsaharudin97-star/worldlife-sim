@@ -349,6 +349,9 @@ window.CharacterStatus = {
     if (!s.honors.acceptedTitles.includes(tier.title)) {
       s.honors.acceptedTitles.push(tier.title);
     }
+    if (window.WorldLifeAI && WorldLifeAI.triggerBreakingNewsAsync) {
+      WorldLifeAI.triggerBreakingNewsAsync(s, 'royal_honor', `${s.name} dianugerahkan gelaran kebesaran "${tier.title}".`);
+    }
     if (window.GameState) {
       GameState.adjustStats({ happiness: 15 });
       if (window.KarmaEndings) KarmaEndings.adjustAlignment({ fame: 5, karma: 5 });

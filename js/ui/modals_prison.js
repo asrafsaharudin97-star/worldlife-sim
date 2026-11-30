@@ -143,6 +143,12 @@ window.PrisonModals = {
           </div>
           ${p.gangName ? `<div class="ph-gang">👊 Ahli Geng: <strong>${Utils.escapeHtml(p.gangName)}</strong> (Bonus kuasa rusuhan!)</div>` : ''}
         </div>
+        ${(p && p.judgeRemark) ? `
+          <div class="info-banner" style="background:#f8fafc;border-color:#cbd5e1;border-left:4px solid #334155;color:#1e293b;font-size:12px;margin-top:8px;line-height:1.5;">
+            <strong style="color:#0f172a;">⚖️ Penghakiman Mahkamah</strong><br/>
+            <span style="font-style:italic;color:#334155;">"${Utils.escapeHtml(p.judgeRemark)}"</span>
+          </div>
+        ` : ''}
         ${s.pendingDeportationOnRelease ? `
           <div class="info-banner" style="background:#fef2f2;border-color:#fca5a5;color:#991b1b;font-size:12px;margin-top:8px;">
             <strong>⚠️ Visa/PR Dibatalkan — Dihantar Pulang Selepas Bebas</strong><br/>

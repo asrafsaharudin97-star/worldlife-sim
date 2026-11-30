@@ -593,6 +593,12 @@ window.PrisonFugitive = {
     s.prison.yearsLeft = effectiveYears;
     s.prison.originalSentence = effectiveYears;
     s.prison.yearsServed = 0;
+    if (!isJuv && window.WorldLifeAI && WorldLifeAI.triggerBreakingNewsAsync) {
+      WorldLifeAI.triggerBreakingNewsAsync(s, 'prison_sentence', `${s.name} dijatuhi hukuman penjara ${effectiveYears} tahun atas kesalahan ${crimeName || 'jenayah'}.`);
+    }
+    if (window.WorldLifeAI && WorldLifeAI.generateCourtVerdictAsync) {
+      WorldLifeAI.generateCourtVerdictAsync(s, crimeName, effectiveYears, effectiveSecurity);
+    }
     s.prison.totalServed = (s.prison.totalServed || 0) + effectiveYears;
     s.prison.crimeName = isMafiaMember ? `${crimeName} (Ahli Sindiket Mafia — Seumur Hidup)` : crimeName;
     s.prison.securityLevel = effectiveSecurity;
