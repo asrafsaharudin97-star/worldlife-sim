@@ -2723,19 +2723,38 @@ window.Modals = {
             ${(LegalInheritanceEngine && LegalInheritanceEngine.isFundManagerActive && LegalInheritanceEngine.isFundManagerActive(s)) ? (() => {
               const rep = ft.latestFundReport;
               const isLoading = Boolean(LegalInheritanceEngine && LegalInheritanceEngine._fundReportLoading);
-              const tcf = (LegalInheritanceEngine.getTrustCashFlowSummary) ? LegalInheritanceEngine.getTrustCashFlowSummary(s) : { yearlyInflow: 0, yearlyOutflow: 0, netCashFlow: 0 };
-              const tLogs = Array.isArray(ft.cashFlowLog) ? ft.cashFlowLog.slice(0, 12) : [];
-              const trustCfHtml = `
-                <div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border-subtle);">
-                  <div style="font-size:11.5px;font-weight:700;color:var(--text-main);margin-bottom:5px;">📒 Penyata Aliran Tunai Yayasan (Tahun ${s.year || 2026})</div>
-                  <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;font-size:11px;margin-bottom:6px;background:var(--bg-muted);padding:6px 8px;border-radius:6px;">
-                    <span>Masuk: <strong style="color:var(--green);">+${fmt(tcf.yearlyInflow)}</strong></span>
-                    <span>Keluar: <strong style="color:var(--red);">-${fmt(tcf.yearlyOutflow)}</strong></span>
-                    <span>Bersih: <strong style="color:${tcf.netCashFlow >= 0 ? 'var(--green)' : 'var(--red)'};">${tcf.netCashFlow >= 0 ? '+' : '-'}${fmt(Math.abs(tcf.netCashFlow))}</strong></span>
+              const currentYear = s.year || 2026;
+              const renderTrustCfHtml = (filterMode) => {
+                const allLogs = Array.isArray(ft.cashFlowLog) ? ft.cashFlowLog : [];
+                const isAll = filterMode === 'all';
+                const targetYear = isAll ? null : Number(filterMode);
+                const filtered = isAll
+                  ? allLogs
+                  : allLogs.filter(tr => tr && Number(tr.year) === targetYear);
+                const inflow = filtered.reduce((sum, tr) => sum + (tr.type === 'in' ? (Number(tr.amount) || 0) : 0), 0);
+                const outflow = filtered.reduce((sum, tr) => sum + (tr.type !== 'in' ? (Number(tr.amount) || 0) : 0), 0);
+                const net = inflow - outflow;
+                const titleText = isAll
+                  ? '📒 Penyata Aliran Tunai Yayasan (Semua Tahun)'
+                  : `📒 Penyata Aliran Tunai Yayasan (Tahun ${targetYear})`;
+                const pillStyle = (active) => active
+                  ? 'background:var(--primary,#2563eb);color:#fff;border:1px solid var(--primary,#2563eb);'
+                  : 'background:var(--bg-card);color:var(--text-main);border:1px solid var(--border-subtle);';
+                return `
+                  <div style="font-size:11.5px;font-weight:700;color:var(--text-main);margin-bottom:5px;">${titleText}</div>
+                  <div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:6px;">
+                    <button type="button" class="btn-trust-cf-filter" data-tcf-filter="${currentYear}" style="font-size:10.5px;font-weight:600;padding:3px 8px;border-radius:999px;cursor:pointer;${pillStyle(String(filterMode) === String(currentYear))}">Tahun ${currentYear}</button>
+                    <button type="button" class="btn-trust-cf-filter" data-tcf-filter="${currentYear - 1}" style="font-size:10.5px;font-weight:600;padding:3px 8px;border-radius:999px;cursor:pointer;${pillStyle(String(filterMode) === String(currentYear - 1))}">Tahun ${currentYear - 1}</button>
+                    <button type="button" class="btn-trust-cf-filter" data-tcf-filter="all" style="font-size:10.5px;font-weight:600;padding:3px 8px;border-radius:999px;cursor:pointer;${pillStyle(isAll)}">Semua</button>
                   </div>
-                  ${tLogs.length === 0 ? `<div style="font-size:11px;color:var(--text-muted);">Belum ada transaksi tunai Yayasan direkodkan.</div>` : `
+                  <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;font-size:11px;margin-bottom:6px;background:var(--bg-muted);padding:6px 8px;border-radius:6px;">
+                    <span>Masuk: <strong style="color:var(--green);">+${fmt(inflow)}</strong></span>
+                    <span>Keluar: <strong style="color:var(--red);">-${fmt(outflow)}</strong></span>
+                    <span>Bersih: <strong style="color:${net >= 0 ? 'var(--green)' : 'var(--red)'};">${net >= 0 ? '+' : '-'}${fmt(Math.abs(net))}</strong></span>
+                  </div>
+                  ${filtered.length === 0 ? `<div style="font-size:11px;color:var(--text-muted);">Tiada transaksi direkodkan bagi tahun ini.</div>` : `
                     <div style="display:flex;flex-direction:column;gap:4px;max-height:160px;overflow-y:auto;">
-                      ${tLogs.map(tr => `
+                      ${filtered.map(tr => `
                         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:10.5px;padding:4px 6px;background:var(--bg-card);border:1px solid var(--border-subtle);border-radius:6px;">
                           <div style="min-width:0;">
                             <div style="font-weight:600;color:var(--text-main);">${Utils.escapeHtml(tr.label)}</div>
@@ -2749,8 +2768,10 @@ window.Modals = {
                       `).join('')}
                     </div>
                   `}
-                </div>
-              `;
+                `;
+              };
+              this._renderTrustCfHtml = renderTrustCfHtml;
+              const trustCfHtml = `<div id="trust-cf-section" style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border-subtle);">${renderTrustCfHtml(String(currentYear))}</div>`;
               if (isLoading) {
                 return `
                   <div id="trust-fund-report-card" class="migration-card" style="border-color:#94a3b8;margin-bottom:10px;padding:10px;">
@@ -3068,6 +3089,15 @@ window.Modals = {
         this.showWasiatModal(onBack);
       });
     });
+
+    const trustCfSec = document.getElementById('trust-cf-section');
+    if (trustCfSec && typeof this._renderTrustCfHtml === 'function') {
+      trustCfSec.addEventListener('click', (ev) => {
+        const pill = ev.target && ev.target.closest ? ev.target.closest('.btn-trust-cf-filter') : null;
+        if (!pill) return;
+        trustCfSec.innerHTML = this._renderTrustCfHtml(pill.dataset.tcfFilter || 'all');
+      });
+    }
 
     const btnWillSingle = document.getElementById('btn-will-save-single');
     if (btnWillSingle) btnWillSingle.addEventListener('click', () => {
