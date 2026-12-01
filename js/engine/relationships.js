@@ -1399,9 +1399,6 @@ window.Relationships = {
       if ((s.ringCount || 0) < 1) {
         return { ok: false, needsRing: true, msg: 'Anda perlu membeli Cincin Rasmi terlebih dahulu sebelum bertunang atau berkahwin secara formal.' };
       }
-      if (false && !rel.isRoyal) {
-        return { ok: false, msg: 'Mengikut protokol istana, golongan diraja hanya dibenarkan berkahwin dengan kerabat diraja sahaja.' };
-      }
       if (s.prison && s.prison.inPrison) return { ok: false, msg: '⛓️ Tidak boleh melangsungkan perkahwinan semasa berada di dalam penjara.' };
       if (s.married) return { ok: false, msg: 'Anda sudah berkahwin!' };
 

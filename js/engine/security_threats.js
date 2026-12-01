@@ -304,7 +304,7 @@ window.SecurityThreats = {
     return { stage, factSummary, fallbackText, culpritName };
   },
 
-  investigateThreat(s, threatId) {
+  _prepareInvestigation(s, threatId) {
     if (!s) return { ok: false, msg: 'Keadaan watak tidak sah.' };
     this.ensureFields(s);
     if (s.prison && s.prison.inPrison) return { ok: false, msg: 'Siasatan disekat semasa dalam tahanan.' };
@@ -328,7 +328,9 @@ window.SecurityThreats = {
     if ((s.money || 0) < fee) {
       return { ok: false, msg: `Baki tidak mencukupi — kos siasatan persendirian ialah ${Utils.formatMoney(fee, s.countryId)}.` };
     }
+
     const clueData = this.buildDeductiveClueData(s, thr);
+    if (!Array.isArray(thr.cluesLog)) thr.cluesLog = [];
     s.money -= fee;
     if (window.GameState && GameState.logCashFlow) GameState.logCashFlow(s, -fee, 'Yuran Siasatan Persendirian', 'guaman');
     thr.lastInvestigatedAge = s.age;
@@ -336,10 +338,11 @@ window.SecurityThreats = {
     s.lastInvestigatedYear = s.year;
     thr.investigationCount = Math.min(maxInv, thr.investigationCount + 1);
     thr.cluesFound = Math.min(maxInv, (thr.cluesFound || 0) + 1);
-    const clueText = clueData.fallbackText;
-    if (!Array.isArray(thr.cluesLog)) thr.cluesLog = [];
-    thr.cluesLog.push(`Tahun ${s.year}: ${clueText}`);
+    return { ok: true, thr, clueData, maxInv };
+  },
 
+  _finalizeInvestigation(s, thr, clueText, maxInv) {
+    thr.cluesLog.push(`Tahun ${s.year}: ${clueText}`);
     if (thr.investigationCount >= maxInv || thr.cluesFound >= thr.cluesRequired) {
       thr.status = 'strong';
     } else if (thr.cluesFound >= Math.ceil(thr.cluesRequired / 2)) {
@@ -356,89 +359,37 @@ window.SecurityThreats = {
     return { ok: true, status: thr.status, clue: clueText, msg: `Siasatan ${thr.investigationCount}/${maxInv} selesai! Status bukti: ${this.STATUS_LABELS[thr.status]}.${finalNote}` };
   },
 
+  investigateThreat(s, threatId) {
+    const prep = this._prepareInvestigation(s, threatId);
+    if (!prep.ok) return prep;
+    return this._finalizeInvestigation(s, prep.thr, prep.clueData.fallbackText, prep.maxInv);
+  },
+
   async investigateThreatAsync(s, threatId) {
-    if (!s) return { ok: false, msg: 'Keadaan watak tidak sah.' };
-    this.ensureFields(s);
-    if (s.prison && s.prison.inPrison) return { ok: false, msg: 'Siasatan disekat semasa dalam tahanan.' };
-    const thr = s.threats.find(t => t && t.id === threatId && !t.resolved);
-    if (!thr) return { ok: false, msg: 'Kes ancaman tidak ditemui.' };
-    if (thr.lastInvestigatedAge === s.age || s.investigatedThreatThisYear || s.lastInvestigatedYear === s.year) {
-      return { ok: false, msg: 'Siasatan bagi kes ini sudah dijalankan tahun ini. Sambung semula tahun hadapan.' };
-    }
-    const maxInv = this.MAX_INVESTIGATIONS_PER_THREAT;
-    thr.maxInvestigations = maxInv;
-    thr.investigationCount = Math.max(0, Math.min(maxInv, Number(thr.investigationCount ?? thr.cluesFound ?? 0) || 0));
-    thr.cluesRequired = Math.max(1, Math.min(maxInv, Number(thr.cluesRequired) || maxInv));
-    if (thr.status === 'strong') return { ok: false, msg: 'Kes ini sudah mencapai tahap Bukti Kukuh — anda boleh terus membuat Laporan Polis.' };
-    if (thr.investigationCount >= maxInv) {
-      thr.status = 'strong';
-      GameState.save();
-      return { ok: false, msg: 'Had maksimum 10 kali siasatan telah dicapai — bukti sudah mencukupi untuk Laporan Polis.' };
-    }
-
-    const fee = Utils.usdToLocal(1800, s.countryId || 'MY');
-    if ((s.money || 0) < fee) {
-      return { ok: false, msg: `Baki tidak mencukupi — kos siasatan persendirian ialah ${Utils.formatMoney(fee, s.countryId)}.` };
-    }
-
-    const clueData = this.buildDeductiveClueData(s, thr);
-    if (!Array.isArray(thr.cluesLog)) thr.cluesLog = [];
-    s.money -= fee;
-    if (window.GameState && GameState.logCashFlow) GameState.logCashFlow(s, -fee, 'Yuran Siasatan Persendirian', 'guaman');
-    thr.lastInvestigatedAge = s.age;
-    s.investigatedThreatThisYear = true;
-    s.lastInvestigatedYear = s.year;
-    thr.investigationCount = Math.min(maxInv, thr.investigationCount + 1);
-    thr.cluesFound = Math.min(maxInv, (thr.cluesFound || 0) + 1);
+    const prep = this._prepareInvestigation(s, threatId);
+    if (!prep.ok) return prep;
+    const { thr, clueData, maxInv } = prep;
 
     let clueText = clueData.fallbackText;
-    try {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 5000);
-      const res = await fetch(this.AI_WORKER_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          mode: 'investigation_clue',
-          stage: clueData.stage,
-          factSummary: clueData.factSummary,
-          culpritName: clueData.culpritName,
-          avoidClues: thr.cluesLog,
-          nonce: Date.now()
-        }),
-        signal: controller.signal
-      });
-      clearTimeout(timer);
-      if (res && res.ok) {
-        const data = await res.json();
-        const candidate = data && typeof data.clue === 'string' ? data.clue.trim() : '';
-        const leaksName = candidate && clueData.culpritName
-          && candidate.toLowerCase().includes(clueData.culpritName.toLowerCase());
-        const isDuplicate = candidate && thr.cluesLog.some(c => c.includes(candidate));
-        if (candidate && !leaksName && !isDuplicate) {
-          clueText = candidate;
-        }
+    if (window.WorldLifeAI && WorldLifeAI.requestStructured) {
+      const data = await WorldLifeAI.requestStructured({
+        mode: 'investigation_clue',
+        stage: clueData.stage,
+        factSummary: clueData.factSummary,
+        culpritName: clueData.culpritName,
+        avoidClues: thr.cluesLog,
+        nonce: Date.now()
+      }, 5000);
+      const candidate = data && typeof data.clue === 'string' ? data.clue.trim() : '';
+      const leaksName = candidate && clueData.culpritName
+        && candidate.toLowerCase().includes(clueData.culpritName.toLowerCase());
+      const isDuplicate = candidate && thr.cluesLog.some(c => c.includes(candidate));
+      if (candidate && !leaksName && !isDuplicate) {
+        clueText = candidate;
       }
-    } catch (_) {
-      // Fallback senyap ke clueData.fallbackText jika luar talian atau timeout
     }
 
-    thr.cluesLog.push(`Tahun ${s.year}: ${clueText}`);
-
-    if (thr.investigationCount >= maxInv || thr.cluesFound >= thr.cluesRequired) {
-      thr.status = 'strong';
-    } else if (thr.cluesFound >= Math.ceil(thr.cluesRequired / 2)) {
-      thr.status = 'suspicious';
-    } else {
-      thr.status = 'vague';
-    }
-
-    const finalNote = thr.status === 'strong'
-      ? ' Bukti kukuh telah dikumpulkan. Anda kini boleh meneliti semua petunjuk dan menuduh suspek kepada pihak polis.'
-      : '';
-    GameState.addJournalEntry(`🔎 Siasatan kes ancaman (${thr.investigationCount}/${maxInv} • ${this.STATUS_LABELS[thr.status]}): ${clueText}${finalNote}`);
-    GameState.save();
-    return { ok: true, status: thr.status, clue: clueText, msg: `Siasatan ${thr.investigationCount}/${maxInv} selesai! Status bukti: ${this.STATUS_LABELS[thr.status]}.${finalNote}` };
+    return this._finalizeInvestigation(s, thr, clueText, maxInv);
   },
 
   reportThreatToPolice(s, threatId, chosenSuspectName) {
