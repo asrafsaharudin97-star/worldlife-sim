@@ -2752,7 +2752,7 @@ window.Modals = {
               const overCap = curMgrYrs + selectedMgrYears > maxMgrYrs;
               return `
                 <div style="font-size:11px;color:var(--text-secondary);margin-bottom:6px;">
-                  Yuran pengurusan berperingkat (berhad maksimum setara $10M USD bagi setiap kontrak).
+                  Yuran pengurusan berperingkat mengikut tahap (had maks setara $3M–$10M USD mengikut tahap).
                 </div>
                 <div class="tab-pills" style="margin-bottom:8px;">
                   ${[1, 2, 3, 5].map(y => {
@@ -2764,7 +2764,7 @@ window.Modals = {
                 <div class="action-list" style="margin-bottom:10px;">
                   ${mgrOffers.map(m => {
                     const feeInfo = (LegalInheritanceEngine && typeof LegalInheritanceEngine.calculateFundManagerFee === 'function')
-                      ? LegalInheritanceEngine.calculateFundManagerFee(s, ft, m.years, m.mult)
+                      ? LegalInheritanceEngine.calculateFundManagerFee(s, ft, m.tier, m.years)
                       : { feeLocal: m.cost };
                     const feeAmt = feeInfo.feeLocal;
                     return `

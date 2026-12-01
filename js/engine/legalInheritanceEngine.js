@@ -640,11 +640,18 @@ window.LegalInheritanceEngine = {
     5: 4.0
   },
 
-  calculateFundManagerFee(s, trust = null, selectedYears = 1, tierMult = 1.0) {
+  FUND_MANAGER_TIER_PRICING: {
+    junior: { mult: 0.6, minUsd: 2500, maxUsd: 3000000 },
+    profesional: { mult: 1.0, minUsd: 10000, maxUsd: 6000000 },
+    elit: { mult: 1.5, minUsd: 25000, maxUsd: 10000000 }
+  },
+
+  calculateFundManagerFee(s, trust = null, managerTierOrId = 'profesional', selectedYears = 1) {
     const cid = (s && s.countryId) || 'MY';
     const yrs = [1, 2, 3, 5].includes(Number(selectedYears)) ? Number(selectedYears) : 1;
     const yrMult = this.FUND_MANAGER_YEAR_MULT[yrs] || 1.0;
-    const mult = Number(tierMult) > 0 ? Number(tierMult) : 1.0;
+    const tierKey = String(managerTierOrId || 'profesional').toLowerCase();
+    const tierCfg = this.FUND_MANAGER_TIER_PRICING[tierKey] || this.FUND_MANAGER_TIER_PRICING.profesional;
 
     const trustNetWorthLocal = trust && typeof trust.balance === 'number' && !s
       ? Math.max(0, trust.balance)
@@ -657,11 +664,9 @@ window.LegalInheritanceEngine = {
     const tier3 = Math.max(0, Math.min(trustUsd, 1000000000) - 100000000) * 0.001;               // $100M – $1B: 0.10%
     const tier4 = Math.max(0, trustUsd - 1000000000) * 0.0002;                                   // > $1B: 0.02%
 
-    const rawUsd = (tier1 + tier2 + tier3 + tier4) * yrMult * mult;
-    const minUsd = 2500;
-    const maxUsd = 10000000;
-    const isCapped = rawUsd > maxUsd;
-    const clampedUsd = Math.max(minUsd, Math.min(maxUsd, rawUsd));
+    const rawUsd = (tier1 + tier2 + tier3 + tier4) * yrMult * tierCfg.mult;
+    const isCapped = rawUsd > tierCfg.maxUsd;
+    const clampedUsd = Math.max(tierCfg.minUsd, Math.min(tierCfg.maxUsd, rawUsd));
     const feeLocal = Math.max(1, Math.round(Utils.usdToLocal(clampedUsd, cid)));
     const effectiveRatePct = trustUsd > 0 ? Number(((clampedUsd / trustUsd) * 100).toFixed(2)) : 0;
 
@@ -669,7 +674,9 @@ window.LegalInheritanceEngine = {
       feeLocal,
       feeUsd: Math.round(clampedUsd),
       effectiveRatePct,
-      isCapped
+      isCapped,
+      minUsd: tierCfg.minUsd,
+      maxUsd: tierCfg.maxUsd
     };
   },
 
@@ -689,18 +696,18 @@ window.LegalInheritanceEngine = {
         icon: '💼',
         title: 'Pengurus Korporat Profesional',
         desc: 'Yuran sederhana; pematuhan cukai lebih teratur dan risiko terkawal.',
-        mult: 0.8
+        mult: 1.0
       },
       {
         tier: 'elit',
         icon: '🏆',
         title: 'Pengurus Dana Elit (Padu)',
         desc: 'Yuran lantikan premium; pengurusan aset mantap serta perlindungan kukuh terhadap audit cukai dan pecah amanah.',
-        mult: 1.0
+        mult: 1.5
       }
     ];
     return tiers.map(t => {
-      const calc = this.calculateFundManagerFee(s, s.familyTrust, yrs, t.mult);
+      const calc = this.calculateFundManagerFee(s, s.familyTrust, t.tier, yrs);
       return {
         ...t,
         years: yrs,
