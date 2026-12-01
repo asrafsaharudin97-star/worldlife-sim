@@ -331,14 +331,27 @@ window.Relationships = {
 
     const hasHigherDeg = ['diploma', 'bachelor', 'master', 'phd'].includes(child.education);
     child.schoolStage = hasHigherDeg ? 'graduated' : 'completed';
-    if (!child.job) {
-      if (hasHigherDeg) {
-        child.job = 'Eksekutif Profesional';
-      } else if (age >= 20) {
-        child.job = 'Pekerja Sepenuh Masa';
-      }
+
+    const rawJob = String(child.job || '').trim();
+    const isGenericJob = !rawJob
+      || /^(belia\s*\/\s*bekerja|bekerja|dewasa\s*\/\s*bekerja|dewasa|pelajar|pekerja sepenuh masa|eksekutif profesional|smk|sbp|mrsm|sekolah)/i.test(rawJob);
+
+    if (isGenericJob && (hasHigherDeg || age >= 20 || rawJob)) {
+      const eduKey = child.education || 'high_school';
+      const jobPools = {
+        phd: ['Penyelidik Kanan', 'Penganalisis Strategik', 'Pensyarah Universiti', 'Pengurus R&D'],
+        master: ['Penganalisis Strategik', 'Pengurus Projek Korporat', 'Perunding Kewangan', 'Penyelidik'],
+        bachelor: ['Jurutera Perisian', 'Eksekutif Kewangan', 'Penganalisis Data', 'Pegawai Pemasaran', 'Arkitek Projek'],
+        diploma: ['Juruteknik Industri', 'Pereka Grafik', 'Pegawai Operasi', 'Eksekutif Jualan', 'Penolong Akauntan'],
+        high_school: ['Pegawai Operasi', 'Eksekutif Jualan', 'Juruteknik Industri', 'Penyelia Logistik', 'Kerani Pentadbiran']
+      };
+      const pool = jobPools[eduKey] || jobPools.high_school;
+      const seedStr = String(child.id || child.name || 'child');
+      let hash = 0;
+      for (let i = 0; i < seedStr.length; i++) hash = ((hash * 31) + seedStr.charCodeAt(i)) >>> 0;
+      child.job = pool[hash % pool.length];
     }
-    child.schoolLabel = child.job ? `Bekerja (${child.job})` : 'Dewasa — Mencari Kerja';
+    child.schoolLabel = child.job ? `Bekerja — ${child.job}` : 'Dewasa — Mencari Kerja';
     return child;
   },
 

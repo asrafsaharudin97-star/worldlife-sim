@@ -759,17 +759,19 @@ window.Modals = {
       high_school: 'Tamat Sekolah Menengah'
     };
     const adultHighestEdu = eduLevelLabels[rel.education] || '';
-    const rawLabel = String(rel.schoolLabel || '');
+    const rawLabel = String(rel.schoolLabel || '').trim();
+    const cleanJob = String(rel.job || '').trim();
+    const isGenericJob = !cleanJob || /^(belia\s*\/\s*bekerja|bekerja|dewasa\s*\/\s*bekerja)$/i.test(cleanJob);
     const isStaleSchoolLabel = /smk|sbp|mrsm|sekolah rendah|sekolah menengah|tadika/i.test(rawLabel);
     const adultStatusText = !childIsAlive
-      ? (rawLabel || rel.job || 'Meninggal Dunia')
+      ? (rawLabel || (!isGenericJob ? cleanJob : 'Meninggal Dunia'))
       : (rel.uniEnrolled && (Number(rel.uniYearsLeft) || 0) > 0)
         ? `Pelajar Universiti${rel.major ? ` — ${rel.major}` : ''}`
         : ((Number(rel.age) || 0) >= 60 || rel.schoolStage === 'retired')
           ? 'Pesara'
-          : rel.job
-            ? `Bekerja — ${rel.job}`
-            : (!isStaleSchoolLabel && rawLabel ? rawLabel : 'Dewasa — Mencari Kerja');
+          : !isGenericJob
+            ? `Bekerja — ${cleanJob}`
+            : (cleanJob ? 'Bekerja' : (!isStaleSchoolLabel && rawLabel ? rawLabel : 'Mencari Kerja'));
 
     const inPrison = Boolean(s.prison && s.prison.inPrison);
     const childUpbringingHtml = isMinorChild ? `
@@ -831,7 +833,7 @@ window.Modals = {
       ` : ''}
     ` : (isChild && (Number(rel.age) >= 18 || !childIsAlive) ? `
       <div class="info-banner highlight" style="line-height:1.6;">
-        <strong>🎓 Status Pengajian &amp; Kerjaya Anak (${rel.age} Tahun)</strong><br/>
+        <strong>🎓 Status Pengajian &amp; Kerjaya</strong><br/>
         Status: <strong>${Utils.escapeHtml(adultStatusText)}</strong><br/>
         ${adultHighestEdu ? `Kelayakan Tertinggi: <strong>${Utils.escapeHtml(adultHighestEdu)}</strong><br/>` : ''}
         ${rel.university ? `Institusi: <strong>${Utils.escapeHtml(rel.university)}</strong> • Bidang: <strong>${Utils.escapeHtml(rel.major || '-')}</strong><br/>` : ''}
@@ -853,7 +855,7 @@ window.Modals = {
             </div>
           </div>
         ` : ''}
-        Lokasi: ${rc.flag} ${rc.name}${rel.job ? ` • ${Utils.escapeHtml(rel.job)}` : ''}
+        Lokasi: ${rc.flag} ${rc.name}${(!isChild && rel.job) ? ` • ${Utils.escapeHtml(rel.job)}` : ''}
       </div>
       ${inPrison ? `
         <div class="info-banner" style="background:#fef2f2;border-color:#fecaca;color:#991b1b;line-height:1.55;">
