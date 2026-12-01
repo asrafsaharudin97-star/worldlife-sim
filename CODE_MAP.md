@@ -33,7 +33,15 @@
 | `src/services/firebase.js` | Auth Google & Cloud Sync Slot ke Firestore | `FirebaseService` |
 | `js/data/*.js` | Bank data statik (negara, peristiwa, drama, aktiviti, aset, kerjaya, pendidikan, sosial, petikan) | `COUNTRIES`, `GAME_EVENTS`, `LIFE_EVENTS`, `RelationshipDramaData`, `ActivitiesData`, `ActivitiesDeck`, `AssetsData`, `CareersData`, `EducationData`, `SocialMedia`, `Quotes` |
 | `js/ui/app.js` | Kitaran hidup UI, `renderAll()`, pengikatan HUD & butang utama | `App` (`bindEvents`, `renderAll`, `toast`) |
-| `js/ui/modals.js` | Modal teras: peristiwa, aktiviti/jenayah, hubungan, wasiat/yayasan, keselamatan, penyata aliran tunai, slot simpanan | `Modals` (`open`, `showEvent`, `showActivities`, `showRelationships`, `showWasiatModal`, `showSecurityThreatsModal`, `showCashFlowStatementModal`, `showSaveSlotsModal`) |
+| `js/ui/modals.js` | Teras modal & helper kongsi (buka/tutup modal, peristiwa pilihan, format utiliti) | `Modals` (`open`, `close`, `showEvent`, `_formatSlotTime`, `_fmtMaritalStatus`) |
+| `js/ui/modals_relationships.js` | Senarai Hubungan & profil terperinci ahli keluarga/pasangan/anak (`Object.assign(window.Modals, ...)`) | `showRelationships`, `showRelationDetail` |
+| `js/ui/modals_family_lifecycle.js` | Kitaran keluarga: sekolah/universiti/berhenti anak, bayi, kahwin/prenup, cerai, surat keluarga, hijrah pasangan | `showChildSchoolSelectionModal`, `showChildUniversityModal`, `showChildDropoutModal`, `showSwitchToChildModal`, `showBabyNamingModal`, `showCivilMarriagePrenupModal`, `showDivorceModal`, `showCheatConfrontationModal`, `showFamilyLetterModal`, `showSpouseMigrationDiscussionModal` |
+| `js/ui/modals_wasiat.js` | Modal utama Wasiat Peribadi & Tabung Yayasan Keluarga | `showWasiatModal`, `_renderPersonalWillSection`, `_bindWasiatEvents` |
+| `js/ui/modals_trust_ops.js` | Proksi luar pesisir, pindahan pukal, penubuhan/pindah domisil Yayasan, lejar Yayasan & penyata pusaka | `showOffshoreProxyModal`, `showBulkTransferToTrustModal`, `_buildTrustCountryOptionsHtml`, `showOffshoreSetupTrustModal`, `showRelocateDomicileModal`, `showTrustCashFlowModal`, `showEstateStatementModal` |
+| `js/ui/modals_finance.js` | Modal kerjaya ringkas, aset ringkas, Penyata Aliran Tunai Peribadi & pinjaman/hutang | `showOccupation`, `showAssets`, `showCashFlowStatementModal`, `showLoansModal` |
+| `js/ui/modals_activities.js` | Hab Aktiviti, budaya tempatan, hijrah, pasport & jenayah | `showActivities` |
+| `js/ui/modals_security_health.js` | Keselamatan/ancaman, tuduh suspek, darjah kebesaran, penguatkuasaan imigresen & hospital/klinik | `showSecurityThreatsModal`, `showSuspectAccusationModal`, `showRoyalHonorOfferModal`, `showImmigrationEnforcementModal`, `showHospitalModal` |
+| `js/ui/modals_system.js` | Slot simpanan (tempatan + Cloud), Menu utama & ringkasan akhir hayat | `showSaveSlotsModal`, `showMenu`, `showDeathSummary` |
 | `js/ui/modals_assets.js` | Hab Aset, pasaran tempatan/global, lelongan koleksi | `AssetModals` (`showHub`, `showAssets`, `showCollectibleAuctionModal`) |
 | `js/ui/modals_legacy.js` | Render Dek Aktiviti dinamik & legasi keluarga | `LegacyModals` (`renderDynamicActivities`, `bindDynamicActivities`, `showFamilyLegacy`) |
 | `js/ui/modals_career.js` | Hab Pendidikan & Kerjaya | `CareerModals` |
@@ -45,19 +53,19 @@
 ## 3. Peta ID UI & Modal Penting (Disahkan dari Kod Sebenar)
 - **HUD Baki Bank & Penyata Aliran Tunai:**
   - Kotak boleh klik: `#char-wealth-box` (`.char-wealth`, `index.html:52`) mengandungi `#char-money` (`.wealth-amount`).
-  - Listener di `js/ui/app.js` (`#char-wealth-box`) -> memanggil `Modals.showCashFlowStatementModal('all')` (`js/ui/modals.js:2027`).
+  - Listener di `js/ui/app.js` (`#char-wealth-box`) -> memanggil `Modals.showCashFlowStatementModal('all')` (`js/ui/modals_finance.js`).
 - **Modal Aktiviti & Dunia:**
-  - Pembuka: `Modals.showActivities(subTab)` (`js/ui/modals.js`).
+  - Pembuka: `Modals.showActivities(subTab)` (`js/ui/modals_activities.js`).
   - Tab **Dek Aktiviti (`'deck'`)**: dirender oleh `LegacyModals.renderDynamicActivities()` (`js/ui/modals_legacy.js`) dengan penapis `.act-cat-filter` (**Semua**, **Sosial**, dll.) — 100% bebas aktiviti gelap.
-  - Tab **Jenayah (`'crime'`)**: dirender dalam `Modals.showActivities('crime')` (`js/ui/modals.js`), menempatkan semua aktiviti gelap (`crime-btn` & `dark-deck-btn`) dengan kaunter percubaan kongsi `0/3`.
+  - Tab **Jenayah (`'crime'`)**: dirender dalam `Modals.showActivities('crime')` (`js/ui/modals_activities.js`), menempatkan semua aktiviti gelap (`crime-btn` & `dark-deck-btn`) dengan kaunter percubaan kongsi `0/3`.
 - **Tabung Yayasan Keluarga & Laporan Pengurus Dana:**
-  - Pembuka: `Modals.showWasiatModal()` (`js/ui/modals.js:2277`), memaparkan panel Yayasan & kad laporan `ft.latestFundReport` (`modals.js:2496`).
+  - Pembuka: `Modals.showWasiatModal()` (`js/ui/modals_wasiat.js`), memaparkan panel Yayasan & kad laporan `ft.latestFundReport`; operasi Proksi/Pindah Pukal/Pusaka berada dalam `js/ui/modals_trust_ops.js`.
 - **Modal Keselamatan & Ancaman:**
-  - Pembuka: `Modals.showSecurityThreatsModal()` (`js/ui/modals.js:2120`).
+  - Pembuka: `Modals.showSecurityThreatsModal()` (`js/ui/modals_security_health.js`).
 - **Modal Popup Pilihan / Dilema & Misteri:**
-  - Pembuka: `Modals.showEvent(event)` (`js/ui/modals.js:37`) -> klik `.choice-btn` memanggil `Sim.resolveEventChoice(event, choice)` (`js/engine/simulation.js`).
+  - Pembuka: `Modals.showEvent(event)` (`js/ui/modals.js`) -> klik `.choice-btn` memanggil `Sim.resolveEventChoice(event, choice)` (`js/engine/simulation.js`).
 - **Modal Slot Simpanan & Sync Firestore:**
-  - Pembuka: `Modals.showSaveSlotsModal()` (`js/ui/modals.js:3907`), disambungkan ke `GameState` + `FirebaseService`.
+  - Pembuka: `Modals.showSaveSlotsModal()` (`js/ui/modals_system.js`), disambungkan ke `GameState` + `FirebaseService`.
 
 ---
 
@@ -68,7 +76,7 @@
   3. Menjalankan `SecurityThreats.tickYearlySecurity`, `LegalInheritanceEngine.tickYearlyLegal` & `tickFamilyTrust`, `AssetsEngine.generateYearlyMarket`, `_processImmigrationRenewal`, dan memilih peristiwa tahunan (`_pickYearlyEvent`).
 - **Mutasi Tunai (`money` & `GameState.logCashFlow`):**
   - Fail yang mengubah `s.money`: `simulation.js`, `legalInheritanceEngine.js`, `assets_engine.js`, `relationships.js`, `security_threats.js`, `education_career.js`, `loans_engine.js`, `activities_deck.js`, `life_events.js`, `relationshipDramaData.js`, `social_media.js`, `events.js`, `state.js`.
-  - Peraturan: Panggil `GameState.logCashFlow(s, delta, label, category)` **selepas** `s.money` dikemas kini; had `state.cashFlowLog` ialah **150 rekod**. `Sim.resolveEventChoice` turut menangkap mutasi tunai popup secara automatik jika belum direkod.
+  - Peraturan: Panggil `GameState.logCashFlow(s, delta, label, category)` **selepas** `s.money` dikemas kini; had `state.cashFlowLog` ialah **200 rekod**. `Sim.resolveEventChoice` turut menangkap mutasi tunai popup secara automatik jika belum direkod.
 - **Watak Baharu & Sambung Generasi (`js/engine/state.js`):**
   - `GameState.newCharacter()` mereset state penuh termasuk `cashFlowLog: []`, `recentPopupIds: []`, `collectibleAcquisitionsThisYear: 0`.
   - `GameState.continueAsChild()` memindahkan warisan & Yayasan, mereset `recentPopupIds: []`, dan menyemai 1 entri `"Baki Awal / Warisan Tunai"` dalam `cashFlowLog` jika ada warisan tunai.
@@ -84,6 +92,7 @@
 ---
 
 ## 5. Protokol Wajib Sebelum Edit (Untuk Agen Masa Depan)
-1. Baca `CODE_MAP.md` dahulu sebelum menyentuh kod.
+1. Baca `CODE_MAP.md` dan `.antigravity/rules.md` dahulu sebelum menyentuh kod.
 2. Jalankan carian `rg` / `grep` seluruh projek bagi ID, fungsi, atau kunci state sebelum membuat edit rentas fail agar tiada duplikat atau sasaran tersilap.
 3. Selepas edit, jalankan `node --check <fail.js>` bagi semua fail yang diubah dan kemas kini `?v=...` dalam `index.html` jika perlu.
+4. **Had Saiz Fail (Soft Cap 600 baris / Hard Cap 800 baris):** Sebelum menambah ciri baharu ke mana-mana fail yang menghampiri 600 baris, wajib rancang atau pecahkan kepada modul domain berasingan (guna corak `Object.assign` / modul terasing) dan jangan longgokkan domain berlainan dalam satu fail monolith.
