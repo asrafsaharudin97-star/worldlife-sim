@@ -238,6 +238,8 @@ window.GameState = {
       martialArtsLevel: 0,
       ringCount: 0,
       cashFlowLog: [],
+      lifetimeCashIn: 0,
+      lifetimeCashOut: 0,
       annualCashFlow: { in: {}, out: {} },
 
       journal: [
@@ -291,29 +293,60 @@ window.GameState = {
   },
 
   logCashFlow(state, amount, label = 'Transaksi', category = 'lain') {
+    const s = state || this.current;
     const num = Number(amount);
-    if (!Number.isFinite(num) || num === 0) return;
-    this.recordCashFlow(state, {
-      type: num > 0 ? 'in' : 'out',
-      category,
-      label,
-      amount: Math.abs(num)
-    });
+    if (!s || !Number.isFinite(num) || num === 0) return;
+
+    // Keserasian save lama: jika belum wujud, jumlahkan daripada s.cashFlowLog sedia ada
+    if (s.lifetimeCashIn === undefined || s.lifetimeCashOut === undefined) {
+      let initIn = 0;
+      let initOut = 0;
+      if (Array.isArray(s.cashFlowLog)) {
+        s.cashFlowLog.forEach(tr => {
+          if (!tr) return;
+          const a = Math.abs(Number(tr.amount) || 0);
+          if (tr.type === 'in') initIn += a;
+          else initOut += a;
+        });
+      }
+      if (s.lifetimeCashIn === undefined) s.lifetimeCashIn = Math.round(initIn);
+      if (s.lifetimeCashOut === undefined) s.lifetimeCashOut = Math.round(initOut);
+    }
+
+    const absAmt = Math.round(Math.abs(num));
+    if (num > 0) {
+      s.lifetimeCashIn = Math.round((s.lifetimeCashIn || 0) + absAmt);
+    } else {
+      s.lifetimeCashOut = Math.round((s.lifetimeCashOut || 0) + absAmt);
+    }
+
+    const dir = num > 0 ? 'in' : 'out';
+    if (!s.annualCashFlow || typeof s.annualCashFlow !== 'object') s.annualCashFlow = { in: {}, out: {} };
+    if (!s.annualCashFlow[dir]) s.annualCashFlow[dir] = {};
+    s.annualCashFlow[dir][category] = Math.round((s.annualCashFlow[dir][category] || 0) + absAmt);
   },
 
   convertCashFlowCurrency(s, fromId, toId) {
-    if (!s || !Array.isArray(s.cashFlowLog) || !fromId || !toId || fromId === toId) return;
+    if (!s || !fromId || !toId || fromId === toId) return;
     if (!window.Utils || !Utils.convertMoney) return;
-    s.cashFlowLog.forEach(tr => {
-      if (!tr) return;
-      if (typeof tr.amount === 'number' && Number.isFinite(tr.amount)) {
-        tr.amount = Math.max(0, Math.round(Utils.convertMoney(tr.amount, fromId, toId)));
-      }
-      if (typeof tr.balanceAfter === 'number' && Number.isFinite(tr.balanceAfter)) {
-        tr.balanceAfter = Math.round(Utils.convertMoney(tr.balanceAfter, fromId, toId));
-      }
-      tr.countryId = toId;
-    });
+    if (typeof s.lifetimeCashIn === 'number' && Number.isFinite(s.lifetimeCashIn)) {
+      s.lifetimeCashIn = Math.max(0, Math.round(Utils.convertMoney(s.lifetimeCashIn, fromId, toId)));
+    }
+    if (typeof s.lifetimeCashOut === 'number' && Number.isFinite(s.lifetimeCashOut)) {
+      s.lifetimeCashOut = Math.max(0, Math.round(Utils.convertMoney(s.lifetimeCashOut, fromId, toId)));
+    }
+    if (Array.isArray(s.cashFlowLog)) {
+      s.cashFlowLog.forEach(tr => {
+        if (!tr) return;
+        if (typeof tr.amount === 'number' && Number.isFinite(tr.amount)) {
+          tr.amount = Math.max(0, Math.round(Utils.convertMoney(tr.amount, fromId, toId)));
+        }
+        if (typeof tr.balanceAfter === 'number' && Number.isFinite(tr.balanceAfter)) {
+          tr.balanceAfter = Math.round(Utils.convertMoney(tr.balanceAfter, fromId, toId));
+        }
+        tr.countryId = toId;
+      });
+    }
     this.resetAnnualCashFlow(s);
   },
 
@@ -858,6 +891,8 @@ window.GameState = {
       martialArtsLevel: 0,
       ringCount: 0,
       cashFlowLog: shareLocal > 0 ? [{ age: childAge, year: parent.year, type: 'in', category: 'pendapatan', label: 'Baki Awal / Warisan Tunai', amount: shareLocal, balanceAfter: shareLocal, countryId: cId }] : [],
+      lifetimeCashIn: 0,
+      lifetimeCashOut: 0,
       annualCashFlow: { in: shareLocal > 0 ? { pendapatan: shareLocal } : {}, out: {} },
 
       journal: [
@@ -1540,7 +1575,9 @@ window.GameState = {
       netWorthFormatted: Utils.formatMoney(this.getNetWorth(), s.countryId, true),
       ribbon,
       causeOfDeath: s.causeOfDeath,
-      obituary: s.obituary || null
+      obituary: s.obituary || null,
+      lifetimeCashIn: Math.round(s.lifetimeCashIn || 0),
+      lifetimeCashOut: Math.round(s.lifetimeCashOut || 0)
     });
     s.pastLives = s.pastLives.slice(0, this.MAX_HISTORY);
     this.save();
