@@ -320,10 +320,12 @@ window.GameState = {
       s.lifetimeCashOut = Math.round((s.lifetimeCashOut || 0) + absAmt);
     }
 
-    const dir = num > 0 ? 'in' : 'out';
-    if (!s.annualCashFlow || typeof s.annualCashFlow !== 'object') s.annualCashFlow = { in: {}, out: {} };
-    if (!s.annualCashFlow[dir]) s.annualCashFlow[dir] = {};
-    s.annualCashFlow[dir][category] = Math.round((s.annualCashFlow[dir][category] || 0) + absAmt);
+    this.recordCashFlow(s, {
+      type: num > 0 ? 'in' : 'out',
+      category,
+      label,
+      amount: absAmt
+    });
   },
 
   convertCashFlowCurrency(s, fromId, toId) {
@@ -375,8 +377,8 @@ window.GameState = {
       balanceAfter: Math.round(Number(s.money) || 0),
       countryId: s.countryId || 'MY'
     });
-    if (s.cashFlowLog.length > 150) {
-      s.cashFlowLog = s.cashFlowLog.slice(0, 150);
+    if (s.cashFlowLog.length > 200) {
+      s.cashFlowLog = s.cashFlowLog.slice(0, 200);
     }
   },
 

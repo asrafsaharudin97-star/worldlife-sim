@@ -2116,11 +2116,11 @@ window.Modals = {
 
     let lifetimeIn = typeof s.lifetimeCashIn === 'number' && Number.isFinite(s.lifetimeCashIn) ? Math.round(s.lifetimeCashIn) : null;
     let lifetimeOut = typeof s.lifetimeCashOut === 'number' && Number.isFinite(s.lifetimeCashOut) ? Math.round(s.lifetimeCashOut) : null;
+    const logs = Array.isArray(s.cashFlowLog) ? s.cashFlowLog : [];
     if (lifetimeIn === null || lifetimeOut === null) {
-      const legacyLogs = Array.isArray(s.cashFlowLog) ? s.cashFlowLog : [];
       let sumIn = 0;
       let sumOut = 0;
-      legacyLogs.forEach(tr => {
+      logs.forEach(tr => {
         if (!tr) return;
         const a = Math.abs(Number(tr.amount) || 0);
         if (tr.type === 'in') sumIn += a;
@@ -2131,38 +2131,80 @@ window.Modals = {
     }
     const lifetimeNet = lifetimeIn - lifetimeOut;
 
+    const filteredLogs = filter === 'in' ? logs.filter(x => x && x.type === 'in')
+      : filter === 'out' ? logs.filter(x => x && x.type === 'out')
+      : logs;
+
     this.open({
       icon: '📒',
       title: 'Penyata Aliran Tunai Peribadi',
-      subtitle: `Ringkasan Sepanjang Hayat (Umur 0 – ${s.age || 0})`,
+      subtitle: `Ringkasan Tahun ${s.year || 2026} (Umur ${s.age || 0}) & Lejar Transaksi`,
       bodyHtml: `
-        <div class="migration-card" style="padding:12px 14px;margin-bottom:10px;border-color:var(--border-subtle);">
-          <div style="font-size:12.5px;font-weight:700;color:var(--text-main);margin-bottom:10px;">
-            📊 Aliran Tunai Sepanjang Hayat (Umur 0 – ${s.age || 0})
+        <div class="migration-card" style="padding:10px 12px;margin-bottom:10px;border-color:var(--border-subtle);">
+          <div style="font-size:12px;font-weight:700;color:var(--text-main);margin-bottom:6px;">
+            📊 Jumlah Aliran Tunai Sepanjang Hayat (Umur 0 – ${s.age || 0})
           </div>
-          <div style="display:flex;flex-direction:column;gap:8px;font-size:12.5px;">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 8px;background:var(--bg-muted);border-radius:6px;">
-              <span>📈 Jumlah Masuk</span>
-              <strong style="color:#16a34a;">+${fmt(lifetimeIn)}</strong>
-            </div>
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 8px;background:var(--bg-muted);border-radius:6px;">
-              <span>📉 Jumlah Keluar</span>
-              <strong style="color:#dc2626;">-${fmt(lifetimeOut)}</strong>
-            </div>
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px;background:var(--bg-muted);border-radius:6px;border-top:1px solid var(--border-subtle);">
-              <span style="font-weight:700;">⚖️ Aliran Bersih</span>
-              <strong style="color:${lifetimeNet >= 0 ? '#16a34a' : '#dc2626'};">${lifetimeNet >= 0 ? '+' : '-'}${fmt(Math.abs(lifetimeNet))}</strong>
-            </div>
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 8px;">
-              <span style="color:var(--text-secondary);">💰 Baki Tunai Semasa</span>
-              <strong>${fmt(s.money || 0)}</strong>
-            </div>
+          <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;font-size:11.5px;background:var(--bg-muted);padding:6px 8px;border-radius:6px;">
+            <span>📈 Jumlah Masuk: <strong style="color:#16a34a;">+${fmt(lifetimeIn)}</strong></span>
+            <span>📉 Jumlah Keluar: <strong style="color:#dc2626;">-${fmt(lifetimeOut)}</strong></span>
+            <span>⚖️ Aliran Bersih: <strong style="color:${lifetimeNet >= 0 ? '#16a34a' : '#dc2626'};">${lifetimeNet >= 0 ? '+' : '-'}${fmt(Math.abs(lifetimeNet))}</strong></span>
           </div>
         </div>
+
+        <div class="info-banner highlight" style="font-size:12px;line-height:1.6;margin-bottom:10px;">
+          <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;">
+            <span>📈 Masuk Tahun Ini: <strong style="color:#16a34a;">+${fmt(totIn)}</strong></span>
+            <span>📉 Keluar Tahun Ini: <strong style="color:#dc2626;">-${fmt(totOut)}</strong></span>
+          </div>
+          <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;margin-top:4px;padding-top:4px;border-top:1px solid rgba(0,0,0,0.08);">
+            <span>⚖️ Bersih Tahun Ini: <strong style="color:${netFlow >= 0 ? '#16a34a' : '#dc2626'};">${netFlow >= 0 ? '+' : '-'}${fmt(Math.abs(netFlow))}</strong></span>
+            <span>💰 Baki Semasa: <strong>${fmt(s.money || 0)}</strong></span>
+          </div>
+        </div>
+
+        <div class="section-heading">📊 Pecahan Kategori Tahun Semasa</div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px;margin-bottom:10px;">
+          <div class="migration-card" style="padding:8px 10px;border-color:#86efac;">
+            <div style="font-size:11.5px;font-weight:700;color:#166534;margin-bottom:4px;">Aliran Masuk (+)</div>
+            ${inCats.map(k => `<div style="display:flex;justify-content:space-between;font-size:11px;color:#334155;margin-bottom:2px;"><span>${Utils.escapeHtml(catName(k))}</span><strong>+${fmt(inMap[k] || 0)}</strong></div>`).join('')}
+          </div>
+          <div class="migration-card" style="padding:8px 10px;border-color:#fca5a5;">
+            <div style="font-size:11.5px;font-weight:700;color:#991b1b;margin-bottom:4px;">Aliran Keluar (-)</div>
+            ${outCats.map(k => `<div style="display:flex;justify-content:space-between;font-size:11px;color:#334155;margin-bottom:2px;"><span>${Utils.escapeHtml(catName(k))}</span><strong>-${fmt(outMap[k] || 0)}</strong></div>`).join('')}
+          </div>
+        </div>
+
+        <div class="section-heading">🧾 Lejar Transaksi Terkini (${filteredLogs.length}/200)</div>
+        <div class="tab-pills" style="margin-bottom:8px;">
+          <button type="button" class="tab-pill cf-filter-btn ${filter === 'all' ? 'active' : ''}" data-cf="all">Semua</button>
+          <button type="button" class="tab-pill cf-filter-btn ${filter === 'in' ? 'active' : ''}" data-cf="in">Masuk (+)</button>
+          <button type="button" class="tab-pill cf-filter-btn ${filter === 'out' ? 'active' : ''}" data-cf="out">Keluar (-)</button>
+        </div>
+        ${filteredLogs.length === 0 ? `
+          <div class="info-banner" style="font-size:12px;">Belum ada rekod aliran tunai setakat ini.</div>
+        ` : `
+          <div style="display:flex;flex-direction:column;gap:6px;max-height:260px;overflow-y:auto;">
+            ${filteredLogs.map(tr => `
+              <div class="migration-card" style="padding:7px 9px;display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                <div style="min-width:0;">
+                  <div style="font-size:11.5px;font-weight:700;color:var(--text-main);">${Utils.escapeHtml(tr.label)}</div>
+                  <div style="font-size:10.5px;color:var(--text-muted);">Umur ${tr.age} (${tr.year}) • ${Utils.escapeHtml(catName(tr.category))}</div>
+                </div>
+                <div style="text-align:right;white-space:nowrap;">
+                  <div style="font-size:12px;font-weight:800;color:${tr.type === 'in' ? 'var(--green)' : 'var(--red)'};">${tr.type === 'in' ? '+' : '-'}${fmt(tr.amount)}</div>
+                  <div style="font-size:10px;color:var(--text-muted);">Baki: ${fmt(tr.balanceAfter)}</div>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        `}
       `,
       footerHtml: `<button type="button" class="btn-sm secondary" id="btn-cf-close">Tutup</button>`
     });
 
+    document.querySelectorAll('.cf-filter-btn').forEach(b => {
+      b.addEventListener('click', () => this.showCashFlowStatementModal(b.dataset.cf || 'all'));
+    });
     const closeBtn = document.getElementById('btn-cf-close');
     if (closeBtn) closeBtn.addEventListener('click', () => this.close());
   },
