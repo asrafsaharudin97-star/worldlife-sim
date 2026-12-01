@@ -91,11 +91,31 @@ Object.assign(window.Modals, {
         ` : ''}
 
         <div class="section-heading">🏛️ Tabung Yayasan Keluarga (Eksklusif Pewaris Pemain)</div>
-        <div class="migration-card" style="border-color:${ft.active && !hasArrears ? '#22c55e' : hasArrears ? '#f59e0b' : '#cbd5e1'};margin-bottom:12px;">
+        <div class="migration-card" style="border-color:${ft.active && !ft.lapsed && !hasArrears ? '#22c55e' : (ft.lapsed || hasArrears) ? '#f59e0b' : '#cbd5e1'};margin-bottom:12px;">
           <div class="mig-head">
             <div class="mig-title">🏛️ Tabung Yayasan Keluarga</div>
             <span class="cat-badge" style="background:${trustStatusBg};color:${trustStatusColor};">${trustStatusLabel}</span>
           </div>
+          ${(ft.active && ft.lapsed) ? (() => {
+            const inPrison = Boolean(s.prison && s.prison.inPrison);
+            const rFee = LegalInheritanceEngine.getTrustReinstatementFee ? LegalInheritanceEngine.getTrustReinstatementFee(s, ft) : 0;
+            const trustCanPay = (ft.balance || 0) >= rFee;
+            const persCanPay = (s.money || 0) >= rFee;
+            const canReinstate = !inPrison && (trustCanPay || persCanPay);
+            const paySrcLbl = trustCanPay ? 'Tunai Yayasan' : 'Duit Peribadi';
+            const isEmpty = (ft.balance || 0) <= 0 && (!ft.assets || ft.assets.length === 0) && (!ft.investments || ft.investments.length === 0);
+            return `
+              <div class="info-banner" style="background:#fef2f2;border-color:#fca5a5;color:#991b1b;font-size:12px;margin-bottom:8px;line-height:1.5;">
+                <strong>⛔ Yayasan Digantung Sementara</strong><br/>
+                Operasi harian Yayasan dibekukan. ${inPrison ? 'Anda perlu bebas daripada penjara terlebih dahulu untuk mengaktifkan semula atau membubarkan Yayasan.' : 'Sila aktifkan semula Yayasan atau bubarkan secara kekal.'}
+                <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
+                  <button type="button" class="btn-sm primary" id="btn-trust-reinstate" style="flex:1;min-width:140px;" ${canReinstate ? '' : 'disabled'}>✅ Aktifkan Semula (${fmt(rFee)} • ${paySrcLbl})</button>
+                  <button type="button" class="btn-sm secondary" id="btn-trust-dissolve-lapsed" style="flex:1;min-width:120px;color:#dc2626;" ${inPrison ? 'disabled' : ''}>❌ Bubar Yayasan${isEmpty ? ' (Percuma)' : ''}</button>
+                </div>
+                ${(!inPrison && !canReinstate) ? `<div style="font-size:11px;margin-top:5px;">Baki Tunai Yayasan dan Duit Peribadi belum mencukupi untuk yuran pemulihan (${fmt(rFee)}).</div>` : ''}
+              </div>
+            `;
+          })() : ''}
           ${ft.active ? (() => {
             const curC = Utils.getCountry(s.countryId);
             const isUsd = !curC || (curC.currency && curC.currency.code === 'USD') || Number(curC.usdRate) === 1;
@@ -781,13 +801,24 @@ Object.assign(window.Modals, {
       });
     });
 
-    const disBtn = document.getElementById('btn-trust-dissolve');
-    if (disBtn) disBtn.addEventListener('click', () => {
+    const reinstateBtn = document.getElementById('btn-trust-reinstate');
+    if (reinstateBtn) reinstateBtn.addEventListener('click', () => {
+      const res = LegalInheritanceEngine.reinstateFamilyTrust(s);
+      App.toast(res.msg, res.ok ? 'success' : 'error');
+      App.renderAll();
+      this.showWasiatModal(onBack);
+    });
+
+    const handleDissolve = () => {
       const res = LegalInheritanceEngine.dissolveFamilyTrust(s);
       App.toast(res.msg, res.ok ? 'culture' : 'error');
       App.renderAll();
       this.showWasiatModal(onBack);
-    });
+    };
+    const disBtn = document.getElementById('btn-trust-dissolve');
+    if (disBtn) disBtn.addEventListener('click', handleDissolve);
+    const disLapsedBtn = document.getElementById('btn-trust-dissolve-lapsed');
+    if (disLapsedBtn) disLapsedBtn.addEventListener('click', handleDissolve);
 
     document.getElementById('btn-wasiat-back').addEventListener('click', () => {
       if (typeof onBack === 'function') onBack();

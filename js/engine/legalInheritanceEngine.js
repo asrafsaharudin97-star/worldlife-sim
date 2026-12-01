@@ -244,7 +244,7 @@ window.LegalInheritanceEngine = {
     if (typeof ft.unpaidFees !== 'number' || Number.isNaN(ft.unpaidFees) || ft.unpaidFees < 0) ft.unpaidFees = 0;
     ft.unpaidFees = Math.round(ft.unpaidFees);
     // Selaraskan status Tergantung secara eksklusif dengan unpaidFees > 0 & bersihkan flag lama
-    ft.lapsed = ft.unpaidFees > 0;
+    if (ft.unpaidFees > 0) ft.lapsed = true;
     if ('suspended' in ft) ft.suspended = false;
     if ('isSuspended' in ft) ft.isSuspended = false;
     if ('feeOverdue' in ft) ft.feeOverdue = false;
@@ -1896,30 +1896,111 @@ window.LegalInheritanceEngine = {
     return { triggered: true, totalTrustValue, debtDue, surplus, shortfall };
   },
 
+  getTrustReinstatementFee(s, trust = null) {
+    const cid = (s && s.countryId) || 'MY';
+    const ft = trust || (s && s.familyTrust) || {};
+    const trustNetLocal = Math.max(0, this.getTrustNetWorth(s));
+    const trustNetUsd = Utils.localToUsd(trustNetLocal, cid);
+    const feeUsd = Math.min(5000000, Math.max(5000, Math.round(trustNetUsd * 0.02)));
+    return Math.max(1, Math.round(Utils.usdToLocal(feeUsd, cid)));
+  },
+
+  reinstateFamilyTrust(s, paymentSource = null) {
+    if (!s) return { ok: false, msg: 'Keadaan watak tidak sah.' };
+    this.ensureFamilyTrust(s);
+    const ft = s.familyTrust;
+    if (s.prison && s.prison.inPrison) {
+      return { ok: false, msg: 'Yayasan hanya boleh diaktifkan semula selepas anda bebas daripada penjara.' };
+    }
+    if (!ft.active) return { ok: false, msg: 'Tabung Yayasan Keluarga tidak aktif.' };
+    if (!ft.lapsed) return { ok: false, msg: 'Tabung Yayasan Keluarga sudah aktif.' };
+
+    const fee = this.getTrustReinstatementFee(s, ft);
+    const trustBal = Math.max(0, Math.round(ft.balance || 0));
+    const persBal = Math.max(0, Math.round(s.money || 0));
+    let paidFrom = null;
+
+    if (paymentSource !== 'personal' && trustBal >= fee) {
+      ft.balance = Math.round(trustBal - fee);
+      this.logTrustCashFlow(s, -fee, 'Yuran Pengaktifan Semula Yayasan', 'yuran');
+      paidFrom = 'trust';
+    } else if (persBal >= fee) {
+      s.money = Math.round((s.money || 0) - fee);
+      if (window.GameState && GameState.logCashFlow) {
+        GameState.logCashFlow(s, -fee, 'Yuran Pengaktifan Semula Yayasan', 'guaman');
+      }
+      paidFrom = 'personal';
+    } else {
+      return {
+        ok: false,
+        msg: `Baki tidak mencukupi — yuran pengaktifan semula Yayasan ialah ${Utils.formatMoney(fee, s.countryId)}.`
+      };
+    }
+
+    ft.lapsed = false;
+    ft.underAudit = false;
+    ft.unpaidFees = 0;
+    const srcText = paidFrom === 'trust' ? 'Tunai Yayasan' : 'Duit Peribadi';
+    GameState.addJournalEntry(
+      `✅ Tabung Yayasan Keluarga berjaya diaktifkan semula dengan yuran pemulihan ${Utils.formatMoney(fee, s.countryId)} (dibayar melalui ${srcText}).`,
+      'milestone'
+    );
+    GameState.save();
+    return {
+      ok: true,
+      fee,
+      paidFrom,
+      msg: `Yayasan berjaya diaktifkan semula! Yuran ${Utils.formatMoney(fee, s.countryId)} dibayar melalui ${srcText}.`
+    };
+  },
+
   dissolveFamilyTrust(s) {
     if (!s) return { ok: false, msg: 'Keadaan watak tidak sah.' };
     this.ensureFamilyTrust(s);
+    const ft = s.familyTrust;
     if (s.prison && s.prison.inPrison) return { ok: false, msg: 'Tidak boleh membubarkan yayasan semasa dalam tahanan.' };
-    if (!s.familyTrust.active) return { ok: false, msg: 'Tabung Yayasan Keluarga tidak aktif.' };
-    if ((s.familyTrust.unpaidFees || 0) > 0) {
-      return { ok: false, msg: `Pembubaran sukarela dikunci selagi tunggakan yuran (${Utils.formatMoney(s.familyTrust.unpaidFees, s.countryId)}) belum dilangsaikan.` };
+    if (!ft.active) return { ok: false, msg: 'Tabung Yayasan Keluarga tidak aktif.' };
+
+    const isEmptyTrust = (Math.max(0, Math.round(ft.balance || 0)) <= 0)
+      && (!Array.isArray(ft.assets) || ft.assets.length === 0)
+      && (!Array.isArray(ft.investments) || ft.investments.length === 0);
+
+    if ((ft.unpaidFees || 0) > 0 && !(ft.lapsed && isEmptyTrust)) {
+      return { ok: false, msg: `Pembubaran sukarela dikunci selagi tunggakan yuran (${Utils.formatMoney(ft.unpaidFees, s.countryId)}) belum dilangsaikan.` };
     }
-    const returned = Math.max(0, Math.round(s.familyTrust.balance || 0));
-    s.money += returned;
-    if (returned > 0 && window.GameState && GameState.logCashFlow) GameState.logCashFlow(s, returned, 'Pulangan Pembubaran Yayasan', 'yayasan');
+
+    const totalTrustValue = this.getTrustNetWorth(s);
+    const returned = Math.max(0, Math.round(ft.balance || 0));
+    if (!Array.isArray(s.trustHistory)) s.trustHistory = [];
+    s.trustHistory.push({
+      year: s.year || 2026,
+      age: s.age || 0,
+      generation: s.generation || 1,
+      founderName: ft.founderName || s.name || 'Pengasas',
+      totalTrustValue,
+      debtDue: Math.max(0, Math.round(ft.unpaidFees || 0)),
+      reason: (ft.lapsed && isEmptyTrust)
+        ? 'Dibubarkan secara bersih tanpa kos selepas digantung dengan baki kosong'
+        : 'Pembubaran sukarela oleh pemilik Yayasan'
+    });
+
+    if (returned > 0) {
+      s.money += returned;
+      if (window.GameState && GameState.logCashFlow) GameState.logCashFlow(s, returned, 'Pulangan Pembubaran Yayasan', 'yayasan');
+    }
     if (!s.assets) s.assets = { properties: [], vehicles: [], collectibles: [], portfolio: {} };
     if (!Array.isArray(s.assets.properties)) s.assets.properties = [];
     if (!Array.isArray(s.assets.vehicles)) s.assets.vehicles = [];
     if (!Array.isArray(s.assets.collectibles)) s.assets.collectibles = [];
     if (!s.assets.portfolio) s.assets.portfolio = {};
-    (s.familyTrust.assets || []).forEach(a => {
+    (ft.assets || []).forEach(a => {
       const listKey = a.trustAssetType === 'property' ? 'properties' : a.trustAssetType === 'collectible' ? 'collectibles' : 'vehicles';
       const copy = { ...a };
       delete copy.trustAssetType;
       delete copy.inTrust; delete copy.isInTrust; delete copy.inFoundation; if (copy.owner === 'trust') delete copy.owner;
       s.assets[listKey].push(copy);
     });
-    (s.familyTrust.investments || []).forEach(h => {
+    (ft.investments || []).forEach(h => {
       if (!h || (h.units || 0) <= 0) return;
       if (s.assets.portfolio[h.instId]) {
         s.assets.portfolio[h.instId].units += h.units;
@@ -1928,26 +2009,28 @@ window.LegalInheritanceEngine = {
         s.assets.portfolio[h.instId] = { units: h.units, totalCost: Math.round(h.totalCost || 0) };
       }
     });
-    s.familyTrust.assets = [];
-    s.familyTrust.investments = [];
-    const _disBal = Math.max(0, Math.round(s.familyTrust.balance || 0));
-    if (_disBal > 0) this.logTrustCashFlow(s, -_disBal, 'Pembubaran Sukarela Yayasan ke Akaun Peribadi', 'pengeluaran');
-    s.familyTrust.balance = 0;
-    s.familyTrust.unpaidFees = 0;
-    s.familyTrust.active = false;
-    s.familyTrust.lapsed = false;
-    s.familyTrust.underAudit = false;
-    s.familyTrust.fundManager = null;
-    s.familyTrust.latestFundReport = null;
-    s.familyTrust.lastPaidAge = null;
-    s.familyTrust.founderName = null;
-    s.familyTrust.founderGen = null;
-    s.familyTrust.foundedYear = null;
-    s.familyTrust.yearsActive = 0;
-    s.familyTrust.feeRate = 1.5;
-    s.familyTrust.prevTotalValue = 0;
-    s.familyTrust.baselineValue = 0;
-    GameState.addJournalEntry(`❌ Tabung Yayasan Keluarga dibubarkan. Dana ${Utils.formatMoney(returned, s.countryId)}, aset & pelaburan dikembalikan ke pemilikan peribadi.`, 'warning');
+    ft.assets = [];
+    ft.investments = [];
+    if (returned > 0) this.logTrustCashFlow(s, -returned, 'Pembubaran Sukarela Yayasan ke Akaun Peribadi', 'pengeluaran');
+    ft.balance = 0;
+    ft.unpaidFees = 0;
+    ft.active = false;
+    ft.lapsed = false;
+    ft.underAudit = false;
+    ft.fundManager = null;
+    ft.latestFundReport = null;
+    ft.lastPaidAge = null;
+    ft.founderName = null;
+    ft.founderGen = null;
+    ft.foundedYear = null;
+    ft.yearsActive = 0;
+    ft.feeRate = 1.5;
+    ft.prevTotalValue = 0;
+    ft.baselineValue = 0;
+    const msgText = isEmptyTrust
+      ? '❌ Tabung Yayasan Keluarga yang kosong telah dibubarkan secara bersih tanpa sebarang kos tambahan.'
+      : `❌ Tabung Yayasan Keluarga dibubarkan. Dana ${Utils.formatMoney(returned, s.countryId)}, aset & pelaburan dikembalikan ke pemilikan peribadi.`;
+    GameState.addJournalEntry(msgText, 'warning');
     GameState.save();
     return { ok: true, msg: `Yayasan Keluarga dibubarkan. ${Utils.formatMoney(returned, s.countryId)} serta semua aset & pelaburan dikembalikan.` };
   },
