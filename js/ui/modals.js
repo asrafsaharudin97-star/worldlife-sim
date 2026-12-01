@@ -2751,24 +2751,33 @@ window.Modals = {
               const atMax = curMgrYrs >= maxMgrYrs;
               const overCap = curMgrYrs + selectedMgrYears > maxMgrYrs;
               return `
+                <div style="font-size:11px;color:var(--text-secondary);margin-bottom:6px;">
+                  Yuran pengurusan berperingkat (berhad maksimum setara $10M USD bagi setiap kontrak).
+                </div>
                 <div class="tab-pills" style="margin-bottom:8px;">
-                  ${[[1, '3%'], [2, '5.5%'], [3, '8%'], [5, '12%']].map(([y, pct]) => {
+                  ${[1, 2, 3, 5].map(y => {
                     const dis = curMgrYrs + y > maxMgrYrs;
-                    return `<button type="button" class="tab-pill btn-trust-mgr-years ${selectedMgrYears === y ? 'active' : ''}" data-years="${y}" ${dis ? 'disabled' : ''}>${y} Tahun (${pct})</button>`;
+                    return `<button type="button" class="tab-pill btn-trust-mgr-years ${selectedMgrYears === y ? 'active' : ''}" data-years="${y}" ${dis ? 'disabled' : ''}>${y} Tahun</button>`;
                   }).join('')}
                 </div>
                 ${atMax ? `<div style="font-size:11.5px;color:#64748b;margin-bottom:8px;">Tempoh kontrak maksimum (10 tahun) telah dicapai.</div>` : ''}
                 <div class="action-list" style="margin-bottom:10px;">
-                  ${mgrOffers.map(m => `
+                  ${mgrOffers.map(m => {
+                    const feeInfo = (LegalInheritanceEngine && typeof LegalInheritanceEngine.calculateFundManagerFee === 'function')
+                      ? LegalInheritanceEngine.calculateFundManagerFee(s, ft, m.years, m.mult)
+                      : { feeLocal: m.cost };
+                    const feeAmt = feeInfo.feeLocal;
+                    return `
                     <button type="button" class="action-item btn-hire-trust-mgr" data-tier="${m.tier}" data-years="${m.years}" ${(atMax || overCap) ? 'disabled' : ''}>
                       <span class="ai-icon">${m.icon}</span>
                       <span class="ai-content">
-                        <span class="ai-title">${Utils.escapeHtml(m.title)} (${m.years} Thn • ${m.rateLabel || ''})</span>
+                        <span class="ai-title">${Utils.escapeHtml(m.title)} (${m.years} Thn)</span>
                         <span class="ai-desc">${overCap ? 'Melebihi had maks 10 thn' : Utils.escapeHtml(m.desc)}</span>
                       </span>
-                      <span class="ai-right cost">${fmt(m.cost)}</span>
+                      <span class="ai-right cost">${fmt(feeAmt)}</span>
                     </button>
-                  `).join('')}
+                  `;
+                  }).join('')}
                 </div>
               `;
             })()}

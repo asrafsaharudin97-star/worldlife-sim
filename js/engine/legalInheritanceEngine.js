@@ -633,21 +633,49 @@ window.LegalInheritanceEngine = {
     return rawFee;
   },
 
-  FUND_MANAGER_CONTRACT_RATES: {
-    1: 0.03,
-    2: 0.055,
-    3: 0.08,
-    5: 0.12
+  FUND_MANAGER_YEAR_MULT: {
+    1: 1.0,
+    2: 1.85,
+    3: 2.65,
+    5: 4.0
+  },
+
+  calculateFundManagerFee(s, trust = null, selectedYears = 1, tierMult = 1.0) {
+    const cid = (s && s.countryId) || 'MY';
+    const yrs = [1, 2, 3, 5].includes(Number(selectedYears)) ? Number(selectedYears) : 1;
+    const yrMult = this.FUND_MANAGER_YEAR_MULT[yrs] || 1.0;
+    const mult = Number(tierMult) > 0 ? Number(tierMult) : 1.0;
+
+    const trustNetWorthLocal = trust && typeof trust.balance === 'number' && !s
+      ? Math.max(0, trust.balance)
+      : Math.max(0, this.getTrustNetWorth(s));
+    const trustUsd = Utils.localToUsd(trustNetWorthLocal, cid);
+
+    // Kadar berperingkat progresif (USD)
+    const tier1 = Math.min(trustUsd, 10000000) * 0.005;                                          // $0 – $10M: 0.50%
+    const tier2 = Math.max(0, Math.min(trustUsd, 100000000) - 10000000) * 0.0025;                // $10M – $100M: 0.25%
+    const tier3 = Math.max(0, Math.min(trustUsd, 1000000000) - 100000000) * 0.001;               // $100M – $1B: 0.10%
+    const tier4 = Math.max(0, trustUsd - 1000000000) * 0.0002;                                   // > $1B: 0.02%
+
+    const rawUsd = (tier1 + tier2 + tier3 + tier4) * yrMult * mult;
+    const minUsd = 2500;
+    const maxUsd = 10000000;
+    const isCapped = rawUsd > maxUsd;
+    const clampedUsd = Math.max(minUsd, Math.min(maxUsd, rawUsd));
+    const feeLocal = Math.max(1, Math.round(Utils.usdToLocal(clampedUsd, cid)));
+    const effectiveRatePct = trustUsd > 0 ? Number(((clampedUsd / trustUsd) * 100).toFixed(2)) : 0;
+
+    return {
+      feeLocal,
+      feeUsd: Math.round(clampedUsd),
+      effectiveRatePct,
+      isCapped
+    };
   },
 
   getFundManagerOffers(s, selectedYears = 1) {
     this.ensureFamilyTrust(s);
     const yrs = [1, 2, 3, 5].includes(Number(selectedYears)) ? Number(selectedYears) : 1;
-    const cid = (s && s.countryId) || 'MY';
-    const trustNetWorth = Math.max(0, this.getTrustNetWorth(s));
-    const contractRate = this.FUND_MANAGER_CONTRACT_RATES[yrs] || 0.03;
-    const minBaseLocal = Utils.usdToLocal(15000 * yrs, cid);
-    const baseContractCost = Math.max(minBaseLocal, Math.round(trustNetWorth * contractRate));
     const tiers = [
       {
         tier: 'junior',
@@ -672,14 +700,14 @@ window.LegalInheritanceEngine = {
       }
     ];
     return tiers.map(t => {
-      const effPct = Number((contractRate * t.mult * 100).toFixed(1));
-      const cost = Math.max(Math.round(minBaseLocal * t.mult), Math.round(baseContractCost * t.mult));
+      const calc = this.calculateFundManagerFee(s, s.familyTrust, yrs, t.mult);
       return {
         ...t,
         years: yrs,
-        ratePct: effPct,
-        rateLabel: `${effPct}%`,
-        cost
+        ratePct: calc.effectiveRatePct,
+        rateLabel: calc.isCapped ? `Had Maks (${calc.effectiveRatePct}%)` : `${calc.effectiveRatePct}%`,
+        isCapped: calc.isCapped,
+        cost: calc.feeLocal
       };
     });
   },
