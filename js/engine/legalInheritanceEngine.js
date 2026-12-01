@@ -2217,7 +2217,9 @@ window.LegalInheritanceEngine = {
     if (Utils.chance(effectiveAuditChance)) {
       ft.underAudit = true;
       ft.offshoreAuditRisk = 0;
-      const penalty = Math.max(Utils.usdToLocal(4000, s.countryId), Math.round(trustNet * 0.18));
+      const pen = this.calculateTrustAuditPenalty(s, trustNet);
+      const penalty = pen.basePenalty;
+      const heavyFine = pen.heavyPenalty;
       const smartsBonus = ((s.stats && s.stats.smarts) || 0) >= 80 ? 0.05 : 0;
       const mgrBonus = tier === 'elit' ? 0.10 : tier === 'profesional' ? 0.06 : tier === 'junior' ? 0.03 : 0;
       const cappedBase = Math.min(0.58, 0.45 + Math.min(0.15, smartsBonus + mgrBonus));
@@ -2230,26 +2232,22 @@ window.LegalInheritanceEngine = {
         id: 'trust_tax_audit_' + s.year,
         icon: '🏛️',
         title: 'Pemantauan Kerajaan & Siasatan Lari Cukai!',
-        text: `Pihak berkuasa hasil mengesyaki Tabung Yayasan Keluarga anda digunakan untuk mengelak cukai secara haram. Siasatan rasmi telah dibuka!${heatNarrative}`,
+        text: `Pihak berkuasa hasil mengesyaki Tabung Yayasan Keluarga anda digunakan untuk mengelak cukai secara haram. Siasatan rasmi telah dibuka! Denda ditanggung sepenuhnya oleh Tabung Yayasan (bukan tunai peribadi). Jika tunai Yayasan tidak mencukupi, aset Yayasan akan dicairkan secara paksa dan Yayasan berisiko digantung sekiranya masih gagal melunaskan baki denda.${heatNarrative}`,
         choices: [
           {
             label: `💵 Bayar Denda (${Utils.formatMoney(penalty, s.countryId)})`,
             action: () => {
               ft.underAudit = false;
               ft.auditHeat = Math.max(0, Number(((ft.auditHeat || 0) - 2).toFixed(2)));
-              if (ft.balance >= penalty) {
-                ft.balance -= penalty;
-                if (penalty > 0) this.logTrustCashFlow(s, -penalty, 'Penalti Audit Luar Pesisir Yayasan', 'denda');
-              } else {
-                const _pFromT = Math.max(0, Math.round(ft.balance || 0));
-                const rem = penalty - ft.balance;
-                ft.balance = 0;
-                if (_pFromT > 0) this.logTrustCashFlow(s, -_pFromT, 'Penalti Audit Luar Pesisir Yayasan', 'denda');
-                s.money -= rem;
-                if (rem > 0 && window.GameState && GameState.logCashFlow) GameState.logCashFlow(s, -rem, 'Denda Audit Cukai Yayasan', 'guaman');
-              }
+              const res = this.settleTrustPenaltyStrictly(s, ft, penalty, 'Penalti Audit Luar Pesisir Yayasan');
               if (window.KarmaEndings) KarmaEndings.adjustAlignment({ stress: 10 });
-              return `Anda melangsaikan denda cukai ${Utils.formatMoney(penalty, s.countryId)} dan siasatan kerajaan ditutup secara rasmi.`;
+              const liqNote = res.liquidatedNames.length > 0
+                ? ` Sebanyak ${res.liquidatedNames.length} aset Yayasan (${res.liquidatedNames.slice(0, 3).join(', ')}${res.liquidatedNames.length > 3 ? ', dll.' : ''}) terpaksa dicairkan bagi menampung denda.`
+                : '';
+              const suspNote = res.suspendedByShortfall
+                ? ` Baki denda sebanyak ${Utils.formatMoney(res.shortfall, s.countryId)} masih gagal dilunaskan — Tabung Yayasan digantung buat sementara waktu.`
+                : ' Siasatan kerajaan ditutup secara rasmi.';
+              return `Tabung Yayasan membayar denda cukai sebanyak ${Utils.formatMoney(res.paid, s.countryId)}.${liqNote}${suspNote}`;
             }
           },
           {
@@ -2264,18 +2262,7 @@ window.LegalInheritanceEngine = {
                 if (window.KarmaEndings) KarmaEndings.adjustAlignment({ notoriety: 10, stress: 10 });
                 return 'Dokumen kewangan berjaya disembunyikan daripada semakan rasmi buat sementara waktu. Tekanan audit reda seketika, namun risiko serbuan forensik kini menghantui anda.';
               }
-              const heavyFine = Math.round(penalty * 1.45);
-              if (ft.balance >= heavyFine) {
-                ft.balance -= heavyFine;
-                if (heavyFine > 0) this.logTrustCashFlow(s, -heavyFine, 'Denda Berat Audit Luar Pesisir Yayasan', 'denda');
-              } else {
-                const _hfFromT = Math.max(0, Math.round(ft.balance || 0));
-                const rem = heavyFine - ft.balance;
-                ft.balance = 0;
-                if (_hfFromT > 0) this.logTrustCashFlow(s, -_hfFromT, 'Denda Berat Audit Luar Pesisir Yayasan', 'denda');
-                s.money -= rem;
-                if (rem > 0 && window.GameState && GameState.logCashFlow) GameState.logCashFlow(s, -rem, 'Penalti Berat Audit Cukai Yayasan', 'guaman');
-              }
+              const res = this.settleTrustPenaltyStrictly(s, ft, heavyFine, 'Denda Berat Audit Luar Pesisir Yayasan');
               ft.lapsed = true;
               ft.auditHeat = 1;
               if (window.KarmaEndings) KarmaEndings.adjustAlignment({ notoriety: 35, stress: 28, karma: -18 });
@@ -2294,7 +2281,10 @@ window.LegalInheritanceEngine = {
                   'warning'
                 );
               }
-              return `KANTOI! Dokumen yang disorokkan terbongkar oleh juruaudit kerajaan. Penalti berat ${Utils.formatMoney(heavyFine, s.countryId)} dikenakan, yayasan digantung, dan anda dijatuhi hukuman PENJARA 5 TAHUN!${deportNote}`;
+              const liqNote = res.liquidatedNames.length > 0
+                ? ` Sebanyak ${res.liquidatedNames.length} aset Yayasan (${res.liquidatedNames.slice(0, 3).join(', ')}${res.liquidatedNames.length > 3 ? ', dll.' : ''}) dicairkan paksa.`
+                : '';
+              return `KANTOI! Dokumen yang disorokkan terbongkar oleh juruaudit kerajaan. Tabung Yayasan membayar penalti berat ${Utils.formatMoney(res.paid, s.countryId)} daripada ${Utils.formatMoney(heavyFine, s.countryId)},${liqNote} Yayasan digantung, dan anda dijatuhi hukuman PENJARA 5 TAHUN!${deportNote}`;
             }
           }
         ]
@@ -2302,6 +2292,93 @@ window.LegalInheritanceEngine = {
     }
 
     return null;
+  },
+
+  calculateTrustAuditPenalty(s, trustNetLocal) {
+    const cid = (s && s.countryId) || 'MY';
+    const netLocal = Math.max(0, Number(trustNetLocal) || 0);
+    const netUsd = Utils.localToUsd(netLocal, cid);
+
+    const t1 = Math.min(netUsd, 10000000) * 0.12;                                      // $0 – $10M: 12%
+    const t2 = Math.max(0, Math.min(netUsd, 100000000) - 10000000) * 0.06;             // $10M – $100M: 6%
+    const t3 = Math.max(0, Math.min(netUsd, 1000000000) - 100000000) * 0.025;          // $100M – $1B: 2.5%
+    const t4 = Math.max(0, netUsd - 1000000000) * 0.005;                               // > $1B: 0.5%
+
+    const baseUsd = Math.max(4000, Math.min(150000000, t1 + t2 + t3 + t4));
+    const basePenalty = Math.max(1, Math.round(Utils.usdToLocal(baseUsd, cid)));
+    const maxHeavyLocal = Math.max(1, Math.round(Utils.usdToLocal(250000000, cid)));
+    const heavyPenalty = Math.min(maxHeavyLocal, Math.round(basePenalty * 1.45));
+    return { basePenalty, heavyPenalty, baseUsd: Math.round(baseUsd) };
+  },
+
+  settleTrustPenaltyStrictly(s, ft, penaltyAmount, reasonLabel) {
+    const target = Math.max(0, Math.round(Number(penaltyAmount) || 0));
+    ft.balance = Math.max(0, Math.round(ft.balance || 0));
+    const liquidatedNames = [];
+
+    if (ft.balance >= target) {
+      ft.balance = Math.round(ft.balance - target);
+      if (target > 0) this.logTrustCashFlow(s, -target, reasonLabel, 'denda');
+      return { paid: target, shortfall: 0, liquidatedNames, suspendedByShortfall: false };
+    }
+
+    // Langkah B1: Cairkan pelaburan Yayasan (paling cair, nilai terkecil dahulu) pada 85% nilai pasaran
+    if (Array.isArray(ft.investments) && ft.investments.length > 0 && ft.balance < target) {
+      const invWithVal = ft.investments
+        .map(h => ({
+          holding: h,
+          val: Math.max(0, Math.round((Number(h && h.units) || 0) * this.getTrustInvestmentUnitPrice(s, h)))
+        }))
+        .sort((a, b) => a.val - b.val);
+      const keepInvs = [];
+      for (const item of invWithVal) {
+        if (ft.balance < target && item.val > 0) {
+          const inst = this.getInvestmentById(item.holding.instId);
+          const instName = (inst && inst.name) ? inst.name : String(item.holding.instId || 'Pelaburan Yayasan');
+          const proceeds = Math.max(1, Math.round(item.val * 0.85));
+          ft.balance = Math.round(ft.balance + proceeds);
+          this.logTrustCashFlow(s, proceeds, `Pencairan Paksa Aset Yayasan: ${instName}`, 'aset');
+          liquidatedNames.push(instName);
+        } else {
+          keepInvs.push(item.holding);
+        }
+      }
+      ft.investments = keepInvs;
+    }
+
+    // Langkah B2: Cairkan aset fizikal/pusaka Yayasan (nilai terkecil dahulu) pada 85% nilai pasaran
+    if (Array.isArray(ft.assets) && ft.assets.length > 0 && ft.balance < target) {
+      const assetsSorted = ft.assets
+        .map(a => ({ asset: a, val: Math.max(0, Math.round((a && a.value) || 0)) }))
+        .sort((a, b) => a.val - b.val);
+      const keepAssets = [];
+      for (const item of assetsSorted) {
+        if (ft.balance < target && item.val > 0) {
+          const assetName = String((item.asset && item.asset.name) || 'Aset Yayasan');
+          const proceeds = Math.max(1, Math.round(item.val * 0.85));
+          ft.balance = Math.round(ft.balance + proceeds);
+          this.logTrustCashFlow(s, proceeds, `Pencairan Paksa Aset Yayasan: ${assetName}`, 'aset');
+          liquidatedNames.push(assetName);
+        } else {
+          keepAssets.push(item.asset);
+        }
+      }
+      ft.assets = keepAssets;
+    }
+
+    const paid = Math.min(ft.balance, target);
+    ft.balance = Math.max(0, Math.round(ft.balance - paid));
+    if (paid > 0) this.logTrustCashFlow(s, -paid, reasonLabel, 'denda');
+
+    const shortfall = Math.max(0, target - paid);
+    let suspendedByShortfall = false;
+    if (shortfall > 0) {
+      ft.balance = 0;
+      ft.lapsed = true;
+      suspendedByShortfall = true;
+    }
+
+    return { paid, shortfall, liquidatedNames, suspendedByShortfall };
   },
 
   getWasiatSummary(s) {
