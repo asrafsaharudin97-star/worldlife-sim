@@ -1894,7 +1894,7 @@ window.Modals = {
           <strong>${isOffshore ? 'Senarai Aset &amp; Pusaka Yang Akan Dipindahkan:' : 'Senarai Harta Peribadi Yang Akan Dipindahkan:'}</strong><br/>
           ${isOffshore ? '' : `• Baki Tunai Peribadi: <strong>${fmt(bp.cash)}</strong><br/>`}
           • Pelaburan (Saham, Bon &amp; FD): <strong>${bp.invCount} item</strong><br/>
-          • Hartanah &amp; Kenderaan: <strong>${propVehCount} item</strong><br/>
+          • Hartanah &amp; Aset Fizikal: <strong>${propVehCount} item</strong><br/>
           • Koleksi &amp; Pusaka Peribadi: <strong>${bp.colCount} item</strong>
         </div>
         ${isOffshore ? '' : `
@@ -2691,7 +2691,7 @@ window.Modals = {
             </div>`;
           })() : `
             <div style="font-size:12px;color:#475569;line-height:1.55;margin-bottom:10px;">
-              Tubuhkan Tabung Yayasan Keluarga untuk melindungi tunai, hartanah, kenderaan &amp; pelaburan agar 100% diwarisi eksklusif oleh watak pemain generasi seterusnya (0% cukai pusaka &amp; 0% bahagian NPC).<br/>
+              Tubuhkan Tabung Yayasan Keluarga untuk melindungi tunai, hartanah, pusaka &amp; pelaburan agar 100% diwarisi eksklusif oleh watak pemain generasi seterusnya (0% cukai pusaka &amp; 0% bahagian NPC).<br/>
               <span style="font-size:11.5px;color:#334155;">🏝️ Kategori Negara Semasa: <strong>${Utils.escapeHtml(trustRates.categoryLabel)}</strong> • Yuran: <strong>${annualFeePctStr}/thn</strong> • Cukai Korporat: <strong>${corpTaxPct}%</strong></span>
             </div>
           `}
@@ -2874,9 +2874,21 @@ window.Modals = {
               `;
             })() : ''}
 
-            ${trustAssets.length > 0 ? `
-              <div class="section-heading" style="margin-top:6px;">🏛️ Aset Dalam Yayasan (${trustAssets.length})</div>
-              ${trustAssets.map(a => {
+            ${trustAssets.length > 0 ? (() => {
+              const catDefs = [
+                { key: 'property', title: '🏠 Hartanah', match: a => a.trustAssetType === 'property' },
+                { key: 'investment', title: '📈 Saham & Pelaburan', match: a => a.trustAssetType === 'investment' || a.trustAssetType === 'stock' },
+                { key: 'business', title: '🏢 Perniagaan & Syarikat', match: a => a.trustAssetType === 'business' || a.trustAssetType === 'company' },
+                { key: 'collectible', title: '🏺 Pusaka & Barangan Mewah', match: a => a.trustAssetType === 'collectible' || a.trustAssetType === 'heirloom' },
+                { key: 'other', title: '📦 Aset Lain', match: () => true }
+              ];
+              const buckets = catDefs.map(d => ({ ...d, items: [] }));
+              trustAssets.forEach(a => {
+                if (!a) return;
+                const b = buckets.find(cat => cat.match(a)) || buckets[buckets.length - 1];
+                b.items.push(a);
+              });
+              const renderTrustAssetCard = (a) => {
                 const isProp = a.trustAssetType === 'property';
                 const isCol = a.trustAssetType === 'collectible';
                 const cond = Utils.clamp(typeof a.condition === 'number' ? a.condition : 80, 0, 100);
@@ -2916,8 +2928,22 @@ window.Modals = {
                     </div>
                   </div>
                 `;
-              }).join('')}
-            ` : ''}
+              };
+              return `
+                <div class="section-heading" style="margin-top:6px;">🏛️ Aset Dalam Yayasan (${trustAssets.length})</div>
+                ${buckets.filter(cat => cat.items.length > 0).map(cat => {
+                  const sorted = cat.items.slice().sort((x, y) => (Number(y.value) || 0) - (Number(x.value) || 0));
+                  const subTotal = sorted.reduce((sum, item) => sum + (Number(item.value) || 0), 0);
+                  return `
+                    <div style="font-size:11.5px;font-weight:700;color:var(--text-main);margin:8px 0 5px;padding:4px 8px;background:var(--bg-muted);border-radius:6px;display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                      <span>${cat.title} (${sorted.length})</span>
+                      <span>${fmt(subTotal)}</span>
+                    </div>
+                    ${sorted.map(renderTrustAssetCard).join('')}
+                  `;
+                }).join('')}
+              `;
+            })() : ''}
 
             ${trustInvs.length > 0 ? `
               <div class="section-heading" style="margin-top:6px;">📈 Pelaburan Dalam Yayasan (${trustInvs.length})</div>

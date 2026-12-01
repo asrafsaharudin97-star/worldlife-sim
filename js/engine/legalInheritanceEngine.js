@@ -1679,7 +1679,7 @@ window.LegalInheritanceEngine = {
     this.deduplicateTrustAssets(s);
     if (totalBasisDelta > 0) this._adjustTrustBasis(s, totalBasisDelta);
     const logText = isOffshore
-      ? `📦 Semua aset pelaburan, hartanah, kenderaan, dan pusaka peribadi telah dipindahkan ke dalam Tabung Yayasan Keluarga melalui Proksi Guaman (Yuran Proksi: -${Utils.formatMoney(offshoreProxyFee, s.countryId)}).`
+      ? `📦 Semua aset pelaburan, hartanah, dan pusaka peribadi telah dipindahkan ke dalam Tabung Yayasan Keluarga melalui Proksi Guaman (Yuran Proksi: -${Utils.formatMoney(offshoreProxyFee, s.countryId)}).`
       : '📦 Semua harta peribadi layak telah dipindahkan serentak ke dalam Tabung Yayasan Keluarga.';
     GameState.addJournalEntry(logText, 'milestone');
     GameState.save();
