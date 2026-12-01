@@ -234,8 +234,116 @@ window.Relationships = {
     }));
   },
 
+  isChildRelation(rel) {
+    if (!rel || typeof rel !== 'object') return false;
+    if (rel.isChild === true || rel.category === 'child' || rel.isAdopted === true || rel.isStepChild === true) return true;
+    const role = String(rel.role || '');
+    return /(anak|son|daughter|stepchild)/i.test(role);
+  },
+
+  normalizeChildStatus(child, countryId = 'MY') {
+    if (!child || typeof child !== 'object') return child;
+    // Bekukan anak yang sudah meninggal dunia — jangan ubah suai status pendidikan atau kerjaya
+    if (child.alive === false || child.isAlive === false) return child;
+
+    const cId = countryId || child.countryId || 'MY';
+    const isMY = cId === 'MY';
+    const age = Number(child.age) || 0;
+
+    if (child.droppedOut) {
+      child.uniEnrolled = false;
+      child.uniYearsLeft = 0;
+      child.yearlySchoolFee = 0;
+      child.schoolStage = 'dropped_out';
+      child.schoolType = 'none';
+      child.schoolStream = null;
+      if (age >= 60) {
+        child.schoolStage = 'retired';
+        child.schoolLabel = 'Pesara';
+      } else if (age >= 18) {
+        child.schoolLabel = child.job ? `Bekerja (${child.job})` : 'Dewasa — Mencari Kerja';
+      } else if (!child.schoolLabel) {
+        child.schoolLabel = 'Berhenti Belajar';
+      }
+      return child;
+    }
+
+    if (age < 7) {
+      if (age < 4) {
+        child.schoolStage = 'infant';
+        child.schoolType = 'none';
+        child.schoolLabel = 'Prasekolah / Kanak-kanak';
+        child.yearlySchoolFee = 0;
+      } else {
+        child.schoolStage = 'tadika';
+        if (!child.schoolType || child.schoolType === 'none' || child.schoolType === 'not_enrolled') {
+          child.schoolType = 'not_enrolled';
+          child.schoolLabel = 'Prasekolah / Kanak-kanak';
+          child.yearlySchoolFee = 0;
+        }
+      }
+      return child;
+    }
+
+    if (age >= 7 && age <= 12) {
+      child.schoolStage = 'primary';
+      if (!isMY && /kebangsaan|sk\b/i.test(String(child.schoolLabel || ''))) {
+        child.schoolLabel = 'Sekolah Rendah';
+      }
+      return child;
+    }
+
+    if (age >= 13 && age <= 17) {
+      child.schoolStage = 'secondary';
+      if (!isMY && /smk|sbp|mrsm/i.test(String(child.schoolLabel || ''))) {
+        child.schoolLabel = child.schoolType === 'smk_sbp' ? 'Sekolah Menengah Berasrama' : 'Sekolah Menengah';
+      }
+      return child;
+    }
+
+    // Umur >= 18: WAJIB tamat sekolah menengah — kosongkan medan sekolah lama
+    child.schoolType = 'none';
+    child.schoolStream = null;
+    if (!child.education || child.education === 'none') {
+      child.education = 'high_school';
+    }
+
+    // Lindungi pengajian tinggi aktif bagi umur 18–26
+    const isHigherEdActive = Boolean(child.uniEnrolled && (Number(child.uniYearsLeft) || 0) > 0 && age <= 26);
+    if (isHigherEdActive) {
+      child.schoolStage = 'university';
+      const uniName = child.university ? ` (${child.university})` : '';
+      child.schoolLabel = `Pelajar Pengajian Tinggi${uniName}`;
+      return child;
+    }
+
+    // Tidak lagi menuntut: bersihkan penanda pengajian aktif
+    child.uniEnrolled = false;
+    child.uniYearsLeft = 0;
+    child.yearlySchoolFee = 0;
+
+    if (age >= 60) {
+      if (child.job && !child.lastJob) child.lastJob = child.job;
+      child.schoolStage = 'retired';
+      child.schoolLabel = 'Pesara';
+      return child;
+    }
+
+    const hasHigherDeg = ['diploma', 'bachelor', 'master', 'phd'].includes(child.education);
+    child.schoolStage = hasHigherDeg ? 'graduated' : 'completed';
+    if (!child.job) {
+      if (hasHigherDeg) {
+        child.job = 'Eksekutif Profesional';
+      } else if (age >= 20) {
+        child.job = 'Pekerja Sepenuh Masa';
+      }
+    }
+    child.schoolLabel = child.job ? `Bekerja (${child.job})` : 'Dewasa — Mencari Kerja';
+    return child;
+  },
+
   ensureChildEducationFields(s, child) {
-    if (!child) return;
+    if (!child || child.alive === false || child.isAlive === false) return;
     const cId = (s && s.countryId) || child.countryId || 'MY';
     const age = Number(child.age) || 0;
     const expectedStage = this.getSchoolStageForAge(age);
@@ -251,20 +359,18 @@ window.Relationships = {
     } else if (age < 4) {
       child.schoolStage = 'infant';
       child.schoolType = 'none';
-      child.schoolLabel = 'Belum Bersekolah (Bayi / Kanak-kanak)';
+      child.schoolLabel = 'Prasekolah / Kanak-kanak';
       child.yearlySchoolFee = 0;
     } else if (age >= 4 && age <= 17) {
       const stageOpts = this.SCHOOL_OPTIONS[expectedStage] || [];
       const currentValid = stageOpts.find(o => o.id === child.schoolType);
       if (child.schoolStage !== expectedStage || !currentValid) {
         child.schoolStage = expectedStage;
-        // Jika umur 4-6 dan belum didaftarkan ke tadika, benarkan status belum daftar atau kekalkan pilihan terdahulu
         if (expectedStage === 'tadika' && !child.schoolType) {
           child.schoolType = 'not_enrolled';
           child.schoolLabel = 'Belum Mendaftar Tadika';
           child.yearlySchoolFee = 0;
         } else {
-          // Bawa jenis sekolah setara jika bertukar dari rendah ke menengah (cth: swasta atau antarabangsa)
           let fallbackOpt = stageOpts[0];
           if (child.schoolType && stageOpts.some(o => o.id === child.schoolType)) {
             fallbackOpt = stageOpts.find(o => o.id === child.schoolType);
@@ -276,17 +382,6 @@ window.Relationships = {
       } else {
         child.schoolLabel = currentValid.label;
         child.yearlySchoolFee = currentValid.feeUsd > 0 ? Utils.usdToLocal(currentValid.feeUsd, cId) : 0;
-      }
-    } else {
-      // Umur >= 18
-      if (child.uniEnrolled && child.uniYearsLeft > 0) {
-        child.schoolStage = 'university';
-      } else if (child.education === 'bachelor' || child.education === 'diploma') {
-        child.schoolStage = 'graduated';
-        child.yearlySchoolFee = 0;
-      } else {
-        child.schoolStage = 'completed';
-        child.yearlySchoolFee = 0;
       }
     }
 
@@ -300,6 +395,8 @@ window.Relationships = {
         ? Number((3.0 + (((child.stats && child.stats.smarts) || 65) / 100) * 0.7).toFixed(2))
         : null;
     }
+
+    this.normalizeChildStatus(child, cId);
   },
 
   enrollChildSchool(childId, schoolTypeId) {

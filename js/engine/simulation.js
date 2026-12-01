@@ -300,8 +300,9 @@ window.Sim = {
         rel.closeness = Utils.clamp(rel.closeness - Utils.randInt(1, 3), 10, 100);
       }
 
-      // 1A. PERSEKOLAHAN ANAK (UMUR 4–17) & UNIVERSITI ANAK (UMUR 18–22)
-      if (isChild && window.Relationships && Relationships.ensureChildEducationFields) {
+      // 1A. PERSEKOLAHAN ANAK (UMUR 4–17) & UNIVERSITI ANAK (UMUR 18–26)
+      const isAnyChild = isChild || (window.Relationships && Relationships.isChildRelation && Relationships.isChildRelation(rel));
+      if (isAnyChild && rel.alive !== false && rel.isAlive !== false && window.Relationships && Relationships.ensureChildEducationFields) {
         if (!rel.stats) rel.stats = { smarts: 65, health: 80 };
 
         // Gesaan pemilihan sekolah apabila anak mencecah umur 4 (Tadika), 7 (Sekolah Rendah), atau 13 (Sekolah Menengah)
@@ -317,18 +318,19 @@ window.Sim = {
           rel.schoolStage = 'primary';
           // Tetapkan lalai sementara Sekolah Kebangsaan (Awam) sebelum modal pilihan dibuka
           rel.schoolType = 'sk_awam';
-          rel.schoolLabel = 'Sekolah Rendah (Awam)';
+          rel.schoolLabel = s.countryId === 'MY' ? 'Sekolah Rendah (Awam)' : 'Sekolah Rendah';
           rel.yearlySchoolFee = 0;
           childMilestoneQueue.push({ type: 'school', childId: rel.id, stage: 'primary' });
         } else if (rel.age === 13) {
           rel.schoolStage = 'secondary';
           rel.schoolType = 'smk_awam';
-          rel.schoolLabel = 'SMK / Sekolah Menengah (Awam)';
+          rel.schoolLabel = s.countryId === 'MY' ? 'SMK / Sekolah Menengah (Awam)' : 'Sekolah Menengah';
           rel.yearlySchoolFee = 0;
           childMilestoneQueue.push({ type: 'school', childId: rel.id, stage: 'secondary' });
         } else if (rel.age === 18 && !rel.droppedOut) {
           // Anak menamatkan Sekolah Menengah -> cetuskan modal Pilihan Universiti Anak!
           rel.schoolStage = 'completed';
+          rel.schoolType = 'none';
           rel.yearlySchoolFee = 0;
           rel.education = 'high_school';
           rel._uniPref = Relationships.generateChildUniPreference(s, rel);
@@ -336,6 +338,7 @@ window.Sim = {
         }
 
         Relationships.ensureChildEducationFields(s, rel);
+        if (Relationships.normalizeChildStatus) Relationships.normalizeChildStatus(rel, s.countryId);
 
         // Pertumbuhan tahunan sekolah (umur 4–17) & penolakan yuran sekolah tahunan
         if (!rel.droppedOut && rel.age >= 4 && rel.age <= 17 && rel.schoolType && rel.schoolType !== 'not_enrolled' && rel.schoolType !== 'none') {

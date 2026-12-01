@@ -720,11 +720,14 @@ window.Modals = {
     const askedMoneyThisYear = Boolean(s.yearlyActions[`rel_${rel.id}_ask_money`]);
     const canStealMoney = s.age >= 7 && (isParent || isPartner || isSibling || isFriend);
     const stoleMoneyThisYear = Array.isArray(s.stoleMoneyIdsThisYear) && s.stoleMoneyIdsThisYear.includes(rel.id);
-    const isChild = ['Anak Lelaki', 'Anak Perempuan', 'Son', 'Daughter'].includes(rel.role);
-    if (isChild && window.Relationships && Relationships.ensureChildEducationFields) {
+    const childIsAlive = (rel.alive !== false && rel.isAlive !== false);
+    const isChild = (window.Relationships && typeof Relationships.isChildRelation === 'function')
+      ? Relationships.isChildRelation(rel)
+      : (['Anak Lelaki', 'Anak Perempuan', 'Anak Angkat', 'Anak Tiri', 'Son', 'Daughter', 'Adopted Son', 'Adopted Daughter', 'Anak (Dibuang)'].includes(rel.role) || Boolean(rel.isAdopted || rel.isStepChild || rel.disowned));
+    if (isChild && childIsAlive && window.Relationships && Relationships.ensureChildEducationFields) {
       Relationships.ensureChildEducationFields(s, rel);
     }
-    const isMinorChild = isChild && rel.age < 18;
+    const isMinorChild = isChild && childIsAlive && (Number(rel.age) || 0) < 18;
     const longDist = rel.countryId !== s.countryId;
     const rc = Utils.getCountry(rel.countryId);
 
@@ -748,6 +751,26 @@ window.Modals = {
       ? `${Utils.formatMoney(rel.yearlySchoolFee, s.countryId)}/thn`
       : 'Percuma';
 
+    const eduLevelLabels = {
+      phd: 'PhD',
+      master: 'Sarjana',
+      bachelor: 'Ijazah Sarjana Muda',
+      diploma: 'Diploma',
+      high_school: 'Tamat Sekolah Menengah'
+    };
+    const adultHighestEdu = eduLevelLabels[rel.education] || '';
+    const rawLabel = String(rel.schoolLabel || '');
+    const isStaleSchoolLabel = /smk|sbp|mrsm|sekolah rendah|sekolah menengah|tadika/i.test(rawLabel);
+    const adultStatusText = !childIsAlive
+      ? (rawLabel || rel.job || 'Meninggal Dunia')
+      : (rel.uniEnrolled && (Number(rel.uniYearsLeft) || 0) > 0)
+        ? `Pelajar Universiti${rel.major ? ` — ${rel.major}` : ''}`
+        : ((Number(rel.age) || 0) >= 60 || rel.schoolStage === 'retired')
+          ? 'Pesara'
+          : rel.job
+            ? `Bekerja — ${rel.job}`
+            : (!isStaleSchoolLabel && rawLabel ? rawLabel : 'Dewasa — Mencari Kerja');
+
     const inPrison = Boolean(s.prison && s.prison.inPrison);
     const childUpbringingHtml = isMinorChild ? `
       <div class="info-banner ${rel.isDelinquent ? '' : 'highlight'}" style="${rel.isDelinquent ? 'background:#fef2f2;border-color:#fecaca;' : ''}line-height:1.6;">
@@ -759,10 +782,10 @@ window.Modals = {
         🌟 Akhlak &amp; Moral: <strong>${rel.morals ?? 70}%</strong> • 🔥 Pemberontakan: <strong style="color:${(rel.rebelliousness ?? 10) > 65 ? '#dc2626' : 'inherit'};">${rel.rebelliousness ?? 10}%</strong><br/>
         <small style="opacity:0.8;">Tindakan keibubapaan tahun ini: <strong>${parentCountUsed}/3</strong></small>
       </div>
-      ${!inPrison ? `
+      ${(!inPrison && childIsAlive && rel.age < 18) ? `
       <div class="section-heading">👨‍👩‍👧 Persekolahan &amp; Tindakan Keibubapaan (${parentCountUsed}/3 Tahun Ini)</div>
       <div class="action-list" style="margin-bottom:10px;">
-        ${rel.age >= 4 && rel.age <= 17 ? `
+        ${(childIsAlive && rel.age >= 4 && rel.age <= 17) ? `
           <button class="action-item" id="btn-change-child-school" style="background:#eff6ff;border-color:#93c5fd;">
             <span class="ai-icon">🏫</span>
             <span class="ai-content">
@@ -806,10 +829,11 @@ window.Modals = {
         </button>
       </div>
       ` : ''}
-    ` : (isChild && rel.age >= 18 ? `
+    ` : (isChild && (Number(rel.age) >= 18 || !childIsAlive) ? `
       <div class="info-banner highlight" style="line-height:1.6;">
         <strong>🎓 Status Pengajian &amp; Kerjaya Anak (${rel.age} Tahun)</strong><br/>
-        Status: <strong>${Utils.escapeHtml(rel.schoolLabel || rel.job || 'Dewasa')}</strong><br/>
+        Status: <strong>${Utils.escapeHtml(adultStatusText)}</strong><br/>
+        ${adultHighestEdu ? `Kelayakan Tertinggi: <strong>${Utils.escapeHtml(adultHighestEdu)}</strong><br/>` : ''}
         ${rel.university ? `Institusi: <strong>${Utils.escapeHtml(rel.university)}</strong> • Bidang: <strong>${Utils.escapeHtml(rel.major || '-')}</strong><br/>` : ''}
         ${typeof rel.currentCgpa === 'number' ? `PNGK Semasa: <strong>${rel.currentCgpa.toFixed(2)}</strong>${rel.uniEnrolled ? ` • Baki Pengajian: <strong>${rel.uniYearsLeft} tahun</strong>` : ''}<br/>` : ''}
         🧠 Kepintaran: <strong>${(rel.stats && rel.stats.smarts) ?? 70}%</strong> • ❤️ Kesihatan: <strong>${(rel.stats && rel.stats.health) ?? 80}%</strong>

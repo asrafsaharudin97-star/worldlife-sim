@@ -554,6 +554,13 @@ window.GameState = {
     if (typeof s.scholarshipIvUsedThisYear !== 'boolean') s.scholarshipIvUsedThisYear = false;
     if (typeof s.spmUlanganTakenThisYear !== 'boolean') s.spmUlanganTakenThisYear = false;
     if (typeof s.investigatedThreatThisYear !== 'boolean') s.investigatedThreatThisYear = false;
+    if (Array.isArray(s.relationships) && window.Relationships && Relationships.isChildRelation && Relationships.normalizeChildStatus) {
+      s.relationships.forEach(rel => {
+        if (rel && rel.alive !== false && rel.isAlive !== false && Relationships.isChildRelation(rel)) {
+          Relationships.normalizeChildStatus(rel, s.countryId || 'MY');
+        }
+      });
+    }
     if (typeof s.hiddenDocumentsCount !== 'number' || Number.isNaN(s.hiddenDocumentsCount)) s.hiddenDocumentsCount = 0;
     if (typeof s.hasHiddenDocuments !== 'boolean') s.hasHiddenDocuments = s.hiddenDocumentsCount > 0;
     if (!Array.isArray(s.retainedAssetLoans)) s.retainedAssetLoans = [];
@@ -1099,8 +1106,8 @@ window.GameState = {
       educationLevel: eduLevel,
       educationField: child.majorId || (hasDeg ? 'business_finance' : null),
       schoolStage: child.schoolStage || edStage,
-      schoolType: isDroppedOut ? 'none' : (child.schoolType || null),
-      yearlySchoolFee: isDroppedOut ? 0 : (child.yearlySchoolFee || 0),
+      schoolType: (isDroppedOut || (Number(child.age) || 0) >= 18) ? 'none' : (child.schoolType || null),
+      yearlySchoolFee: (isDroppedOut || ((Number(child.age) || 0) >= 18 && !activeStudy)) ? 0 : (child.yearlySchoolFee || 0),
       schoolName,
       universityName: isDroppedOut ? null : (child.university || null),
       major: isDroppedOut ? null : (child.major || null),
