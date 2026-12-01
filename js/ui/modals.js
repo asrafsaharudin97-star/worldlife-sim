@@ -1839,15 +1839,39 @@ window.Modals = {
           </div>
           <button class="btn-sm ${shdDisabled ? 'secondary' : 'warning'}" id="btn-proxy-confirm-shadow" style="width:100%;" ${shdDisabled ? 'disabled' : ''}>${shdBtnLabel}</button>
         </div>
+        ${(isAsset && assetCtx && assetCtx.direction === 'in') ? (() => {
+          const buf = LegalInheritanceEngine.getTrustCashBuffer(s, s.familyTrust);
+          const persBal = Math.round(s.money || 0);
+          const smartSrc = (persBal < legalFee && buf.spendableLocal >= legalFee) ? 'trust' : 'personal';
+          return `
+            <div class="migration-card" style="padding:8px 10px;margin-bottom:10px;border-color:var(--border-subtle);" id="proxy-pay-src-box" data-selected-src="${smartSrc}">
+              <div style="font-size:11.5px;font-weight:700;color:var(--text-main);margin-bottom:6px;">Sumber Bayaran Yuran Pemindahan</div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:4px;">
+                <button type="button" class="tab-pill btn-proxy-pay-src ${smartSrc === 'personal' ? 'active' : ''}" data-psrc="personal" style="flex:1;min-width:130px;">💳 Duit Peribadi (${fmt(persBal)})</button>
+                <button type="button" class="tab-pill btn-proxy-pay-src ${smartSrc === 'trust' ? 'active' : ''}" data-psrc="trust" style="flex:1;min-width:130px;">🏛️ Tunai Yayasan (Boleh Guna: ${fmt(buf.spendableLocal)})</button>
+              </div>
+              <div style="font-size:10.5px;color:#64748b;">🛡️ Penampan keselamatan Yayasan dilindungi: <strong>${fmt(buf.bufferLocal)}</strong></div>
+            </div>
+          `;
+        })() : ''}
       `,
       footerHtml: `<button class="btn-sm secondary" id="btn-proxy-back">← Kembali ke Yayasan</button>`
+    });
+
+    const paySrcBox = document.getElementById('proxy-pay-src-box');
+    let selectedPaySource = paySrcBox ? (paySrcBox.dataset.selectedSrc || 'personal') : 'personal';
+    document.querySelectorAll('.btn-proxy-pay-src').forEach(btn => {
+      btn.addEventListener('click', () => {
+        selectedPaySource = btn.dataset.psrc === 'trust' ? 'trust' : 'personal';
+        document.querySelectorAll('.btn-proxy-pay-src').forEach(b => b.classList.toggle('active', b === btn));
+      });
     });
 
     const exec = (channel) => {
       let res;
       if (isAsset) {
         if (assetCtx.kind === 'asset' && assetCtx.direction === 'in') {
-          res = LegalInheritanceEngine.transferAssetToTrust(s, assetCtx.assetType, assetCtx.uid, channel);
+          res = LegalInheritanceEngine.transferAssetToTrust(s, assetCtx.assetType, assetCtx.uid, channel, selectedPaySource);
         } else if (assetCtx.kind === 'asset' && assetCtx.direction === 'out') {
           res = LegalInheritanceEngine.withdrawAssetFromTrust(s, assetCtx.uid, channel);
         } else if (assetCtx.kind === 'investment' && assetCtx.direction === 'in') {
@@ -1903,20 +1927,65 @@ window.Modals = {
             <span>Kekalkan sedikit tunai kecemasan di poket (10%)</span>
           </label>
         `}
-        <div style="font-size:11.5px;color:#64748b;line-height:1.5;margin-bottom:12px;">
-          ${isOffshore
-            ? `Yuran Proksi Guaman Luar Pesisir (0.5%, Min $150K – Maks $5M USD): <strong>${fmt(LegalInheritanceEngine.getOffshoreBulkProxyFee(s))}</strong> (ditolak daripada tunai peribadi). Untuk memindahkan tunai, gunakan saluran Proksi di atas.`
-            : 'Aset yang dipindahkan menjadi milik Tabung Yayasan Keluarga sepenuhnya. Perniagaan aktif dan hutang peribadi kekal pada akaun peribadi.'}
-        </div>
-        <button type="button" class="btn-sm primary" id="btn-bulk-confirm-go" style="width:100%;">✅ ${isOffshore ? 'Sahkan Pindah Semua Aset &amp; Pusaka' : 'Sahkan Pindah Semua ke Yayasan'}</button>
+        ${isOffshore ? (() => {
+          const bulkFee = LegalInheritanceEngine.getOffshoreBulkProxyFee(s);
+          const persBal = Math.round(s.money || 0);
+          const buf = LegalInheritanceEngine.getTrustCashBuffer(s, s.familyTrust);
+          const smartSrc = (persBal < bulkFee && buf.spendableLocal >= bulkFee) ? 'trust' : 'personal';
+          const canPay = smartSrc === 'trust' ? buf.spendableLocal >= bulkFee : persBal >= bulkFee;
+          return `
+            <div style="font-size:11.5px;color:#64748b;line-height:1.5;margin-bottom:8px;">
+              Yuran Proksi Guaman Luar Pesisir: <strong>${fmt(bulkFee)}</strong>. Pilih sumber bayaran yuran:
+            </div>
+            <div id="bulk-pay-src-box" data-selected-src="${smartSrc}" data-fee="${bulkFee}" data-spendable="${buf.spendableLocal}" data-buffer="${buf.bufferLocal}" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:4px;">
+              <button type="button" class="tab-pill btn-bulk-pay-src ${smartSrc === 'personal' ? 'active' : ''}" data-psrc="personal" style="flex:1;min-width:130px;">💳 Duit Peribadi (${fmt(persBal)})</button>
+              <button type="button" class="tab-pill btn-bulk-pay-src ${smartSrc === 'trust' ? 'active' : ''}" data-psrc="trust" style="flex:1;min-width:130px;">🏛️ Tunai Yayasan (Boleh Guna: ${fmt(buf.spendableLocal)})</button>
+            </div>
+            <div style="font-size:10.5px;color:#64748b;margin-bottom:8px;">🛡️ Penampan keselamatan Yayasan dilindungi: <strong>${fmt(buf.bufferLocal)}</strong></div>
+            <div id="bulk-pay-src-warn" style="font-size:11.5px;color:#b91c1c;margin-bottom:8px;${canPay ? 'display:none;' : ''}">
+              ⚠️ ${smartSrc === 'trust'
+                ? `Yuran melebihi baki boleh guna Yayasan (${fmt(buf.spendableLocal)}). Penampan keselamatan ${fmt(buf.bufferLocal)} wajib dikekalkan.`
+                : `Baki Duit Peribadi tidak mencukupi untuk menampung yuran pemindahan (${fmt(bulkFee)}).`}
+            </div>
+            <button type="button" class="btn-sm primary" id="btn-bulk-confirm-go" style="width:100%;" ${canPay ? '' : 'disabled'}>✅ Sahkan Pindah Semua Aset &amp; Pusaka</button>
+          `;
+        })() : `
+          <div style="font-size:11.5px;color:#64748b;line-height:1.5;margin-bottom:12px;">
+            Aset yang dipindahkan menjadi milik Tabung Yayasan Keluarga sepenuhnya. Perniagaan aktif dan hutang peribadi kekal pada akaun peribadi.
+          </div>
+          <button type="button" class="btn-sm primary" id="btn-bulk-confirm-go" style="width:100%;">✅ Sahkan Pindah Semua ke Yayasan</button>
+        `}
       `,
       footerHtml: `<button type="button" class="btn-sm secondary" id="btn-bulk-back">← Kembali ke Yayasan</button>`
     });
 
+    const bulkSrcBox = document.getElementById('bulk-pay-src-box');
+    let bulkPaySource = bulkSrcBox ? (bulkSrcBox.dataset.selectedSrc || 'personal') : 'personal';
+    const bulkFeeVal = bulkSrcBox ? (Number(bulkSrcBox.dataset.fee) || 0) : 0;
+    const bulkSpendable = bulkSrcBox ? (Number(bulkSrcBox.dataset.spendable) || 0) : 0;
+    const bulkBuffer = bulkSrcBox ? (Number(bulkSrcBox.dataset.buffer) || 0) : 0;
+    const bulkWarn = document.getElementById('bulk-pay-src-warn');
     const btnGo = document.getElementById('btn-bulk-confirm-go');
+
+    document.querySelectorAll('.btn-bulk-pay-src').forEach(btn => {
+      btn.addEventListener('click', () => {
+        bulkPaySource = btn.dataset.psrc === 'trust' ? 'trust' : 'personal';
+        document.querySelectorAll('.btn-bulk-pay-src').forEach(b => b.classList.toggle('active', b === btn));
+        const avail = bulkPaySource === 'trust' ? bulkSpendable : Math.round(s.money || 0);
+        const ok = avail >= bulkFeeVal;
+        if (bulkWarn) {
+          bulkWarn.style.display = ok ? 'none' : '';
+          bulkWarn.textContent = bulkPaySource === 'trust'
+            ? `⚠️ Yuran melebihi baki boleh guna Yayasan (${fmt(bulkSpendable)}). Penampan keselamatan ${fmt(bulkBuffer)} wajib dikekalkan.`
+            : `⚠️ Baki Duit Peribadi tidak mencukupi untuk menampung yuran pemindahan (${fmt(bulkFeeVal)}).`;
+        }
+        if (btnGo) btnGo.disabled = !ok;
+      });
+    });
+
     if (btnGo) btnGo.addEventListener('click', () => {
       const keep10 = Boolean(document.getElementById('chk-bulk-keep-10') && document.getElementById('chk-bulk-keep-10').checked);
-      const res = LegalInheritanceEngine.transferAllPersonalWealthToTrust(s, { keepEmergency10: keep10 });
+      const res = LegalInheritanceEngine.transferAllPersonalWealthToTrust(s, { keepEmergency10: keep10, paymentSource: bulkPaySource });
       App.toast(res.msg, res.ok ? 'success' : 'error');
       App.renderAll();
       this.showWasiatModal(onBack);

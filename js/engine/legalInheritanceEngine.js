@@ -919,7 +919,7 @@ window.LegalInheritanceEngine = {
     return ft.latestFundReport;
   },
 
-  transferAssetToTrust(s, assetType, uid, proxyChannel = null) {
+  transferAssetToTrust(s, assetType, uid, proxyChannel = null, paymentSource = 'personal') {
     if (!s) return { ok: false, msg: 'Keadaan watak tidak sah.' };
     this.ensureFamilyTrust(s);
     if (s.age < 18) return { ok: false, msg: 'Hanya dibuka untuk umur 18 tahun ke atas.' };
@@ -943,7 +943,7 @@ window.LegalInheritanceEngine = {
     const targetAsset = s.assets[listKey][idx];
     let proxyRes = null;
     if (this.isTrustOffshore(s)) {
-      proxyRes = this._chargeOffshoreAssetProxy(s, 'in', targetAsset.value || 0, proxyChannel, targetAsset.name);
+      proxyRes = this._chargeOffshoreAssetProxy(s, 'in', targetAsset.value || 0, proxyChannel, targetAsset.name, paymentSource);
       if (!proxyRes.ok) {
         if (proxyRes.intercepted) {
           s.assets[listKey].splice(idx, 1);
@@ -1349,22 +1349,47 @@ window.LegalInheritanceEngine = {
     );
   },
 
-  _chargeOffshoreAssetProxy(s, direction, assetValue, proxyChannel) {
+  getTrustCashBuffer(s, trust = null) {
+    const cid = (s && s.countryId) || 'MY';
+    const ft = trust || (s && s.familyTrust) || {};
+    const trustCashLocal = Math.max(0, Math.round(ft.balance || 0));
+    const trustCashUSD = Utils.localToUsd(trustCashLocal, cid);
+    const bufferUsd = Math.min(5000000, Math.max(10000, trustCashUSD * 0.05));
+    const bufferLocal = Math.max(0, Math.round(Utils.usdToLocal(bufferUsd, cid)));
+    const spendableLocal = Math.max(0, trustCashLocal - bufferLocal);
+    return { bufferLocal, spendableLocal, trustCashLocal };
+  },
+
+  _chargeOffshoreAssetProxy(s, direction, assetValue, proxyChannel, assetName = '', paymentSource = 'personal') {
     const val = Math.max(0, Math.round(Number(assetValue) || 0));
     const check = this.validateOffshoreProxyTransfer(s, val, proxyChannel);
     if (!check.ok) return check;
     const { channel, cfg, amountUsd } = check;
     const proxyFee = Math.max(1, Math.round(val * cfg.feeRate));
+    const src = paymentSource === 'trust' ? 'trust' : 'personal';
+    const feeLabel = assetName ? `Yuran Pemindahan Aset ke Yayasan (${assetName})` : 'Yuran Pemindahan Aset ke Yayasan';
     if (direction === 'in') {
-      if ((s.money || 0) < proxyFee) {
-        return { ok: false, msg: `Tunai peribadi tidak cukup untuk yuran proksi (${Utils.formatMoney(proxyFee, s.countryId)}).` };
+      if (src === 'trust') {
+        const buf = this.getTrustCashBuffer(s, s.familyTrust);
+        if (buf.trustCashLocal < proxyFee) {
+          return { ok: false, msg: 'Baki tunai Yayasan tidak mencukupi untuk membayar yuran pemindahan.' };
+        }
+        if (proxyFee > buf.spendableLocal) {
+          return { ok: false, msg: `Baki tunai Yayasan selepas yuran mesti mengekalkan penampan keselamatan sekurang-kurangnya ${Utils.formatMoney(buf.bufferLocal, s.countryId)}. Baki boleh guna: ${Utils.formatMoney(buf.spendableLocal, s.countryId)}.` };
+        }
+        s.familyTrust.balance = Math.round((s.familyTrust.balance || 0) - proxyFee);
+        if (proxyFee > 0) this.logTrustCashFlow(s, -proxyFee, feeLabel, 'pengurusan');
+      } else {
+        if ((s.money || 0) < proxyFee) {
+          return { ok: false, msg: `Tunai peribadi tidak cukup untuk yuran pemindahan (${Utils.formatMoney(proxyFee, s.countryId)}).` };
+        }
+        s.money = Math.round((s.money || 0) - proxyFee);
+        if (proxyFee > 0 && window.GameState && GameState.logCashFlow) GameState.logCashFlow(s, -proxyFee, feeLabel, 'yayasan');
       }
-      s.money -= proxyFee;
-      if (window.GameState && GameState.logCashFlow) GameState.logCashFlow(s, -proxyFee, 'Yuran Proksi Guaman Luar Pesisir', 'yayasan');
     } else {
       if ((s.familyTrust.balance || 0) >= proxyFee) {
         s.familyTrust.balance -= proxyFee;
-      if (proxyFee > 0) this.logTrustCashFlow(s, -proxyFee, 'Yuran Proksi Aset Luar Pesisir', 'pengurusan');
+        if (proxyFee > 0) this.logTrustCashFlow(s, -proxyFee, 'Yuran Proksi Aset Luar Pesisir', 'pengurusan');
       } else if ((s.money || 0) >= proxyFee) {
         s.money -= proxyFee;
         if (window.GameState && GameState.logCashFlow) GameState.logCashFlow(s, -proxyFee, 'Yuran Proksi Guaman Luar Pesisir', 'yayasan');
@@ -1618,17 +1643,30 @@ window.LegalInheritanceEngine = {
     }
     const isOffshore = this.isTrustOffshore(s);
     const preview = this.getBulkTransferPreview(s);
+    const paymentSource = (opts && opts.paymentSource === 'trust') ? 'trust' : 'personal';
     let offshoreProxyFee = 0;
     if (isOffshore) {
       if (!preview.hasNonCash) {
         return { ok: false, msg: 'Tiada aset atau pusaka peribadi yang layak untuk dipindahkan.' };
       }
       offshoreProxyFee = this.getOffshoreBulkProxyFee(s);
-      if ((s.money || 0) < offshoreProxyFee) {
-        return { ok: false, msg: `Tunai peribadi tidak mencukupi untuk menampung yuran Proksi Guaman Luar Pesisir (${Utils.formatMoney(offshoreProxyFee, s.countryId)}).` };
+      if (paymentSource === 'trust') {
+        const buf = this.getTrustCashBuffer(s, s.familyTrust);
+        if (buf.trustCashLocal < offshoreProxyFee) {
+          return { ok: false, msg: 'Baki tunai Yayasan tidak mencukupi untuk membayar yuran pemindahan.' };
+        }
+        if (offshoreProxyFee > buf.spendableLocal) {
+          return { ok: false, msg: `Baki tunai Yayasan selepas yuran mesti mengekalkan penampan keselamatan sekurang-kurangnya ${Utils.formatMoney(buf.bufferLocal, s.countryId)}. Baki boleh guna: ${Utils.formatMoney(buf.spendableLocal, s.countryId)}.` };
+        }
+        s.familyTrust.balance = Math.round((s.familyTrust.balance || 0) - offshoreProxyFee);
+        if (offshoreProxyFee > 0) this.logTrustCashFlow(s, -offshoreProxyFee, 'Yuran Pemindahan Pukal Aset ke Yayasan', 'pengurusan');
+      } else {
+        if ((s.money || 0) < offshoreProxyFee) {
+          return { ok: false, msg: `Tunai peribadi tidak mencukupi untuk menampung yuran Proksi Guaman Luar Pesisir (${Utils.formatMoney(offshoreProxyFee, s.countryId)}).` };
+        }
+        s.money = Math.round((s.money || 0) - offshoreProxyFee);
+        if (offshoreProxyFee > 0 && window.GameState && GameState.logCashFlow) GameState.logCashFlow(s, -offshoreProxyFee, 'Yuran Pemindahan Pukal Aset ke Yayasan', 'yayasan');
       }
-      s.money -= offshoreProxyFee;
-      if (window.GameState && GameState.logCashFlow) GameState.logCashFlow(s, -offshoreProxyFee, 'Yuran Proksi Guaman (Pindah Pukal Aset)', 'yayasan');
     } else if (!preview.hasAny) {
       return { ok: false, msg: 'Tiada harta peribadi yang layak untuk dipindahkan.' };
     }
