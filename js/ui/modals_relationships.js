@@ -438,16 +438,18 @@ Object.assign(window.Modals, {
         </div>
       ` : ''}
       ${childUpbringingHtml}
-      
+      ${(isMinorChild && !inPrison) ? `<div class="section-heading">💬 Tindakan Hubungan Am</div>` : ''}
       <div class="action-list">
-        <button class="action-item rel-act-btn" data-act="spend_time" ${inPrison ? 'disabled' : ''}>
-          <span class="ai-icon">${longDist ? '📱' : '☕'}</span>
-          <span class="ai-content">
-            <span class="ai-title">${longDist ? 'Panggilan Video & Tanya Khabar' : (isPartner && !s.married ? 'Sesi Date' : 'Luangkan Masa Bersama')}</span>
-            <span class="ai-desc">${inPrison ? 'Dikunci semasa dalam tahanan' : 'Luangkan masa berkualiti bersama'}</span>
-          </span>
-          <span class="ai-right">Percuma</span>
-        </button>
+        ${!(isMinorChild && !inPrison) ? `
+          <button class="action-item rel-act-btn" data-act="spend_time" ${inPrison ? 'disabled' : ''}>
+            <span class="ai-icon">${longDist ? '📱' : '☕'}</span>
+            <span class="ai-content">
+              <span class="ai-title">${longDist ? 'Panggilan Video & Tanya Khabar' : (isPartner && !s.married ? 'Sesi Date' : 'Luangkan Masa Bersama')}</span>
+              <span class="ai-desc">${inPrison ? 'Dikunci semasa dalam tahanan' : 'Luangkan masa berkualiti bersama'}</span>
+            </span>
+            <span class="ai-right">Percuma</span>
+          </button>
+        ` : ''}
         <button class="action-item rel-act-btn" data-act="gift" ${inPrison ? 'disabled' : ''}>
           <span class="ai-icon">🎁</span>
           <span class="ai-content">
