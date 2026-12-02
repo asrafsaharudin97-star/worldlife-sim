@@ -927,6 +927,60 @@ window.LegalInheritanceEngine = {
     return ft.latestFundReport;
   },
 
+  buyAssetWithTrust(s, assetPayload, totalCost) {
+    if (!s || !assetPayload) return { ok: false, msg: 'Maklumat pembelian aset Yayasan tidak sah.' };
+    this.ensureFamilyTrust(s);
+    const ft = s.familyTrust;
+    if (s.age < 18) return { ok: false, msg: 'Hanya dibuka untuk umur 18 tahun ke atas.' };
+    if (s.prison && s.prison.inPrison) return { ok: false, msg: 'Pembelian aset disekat semasa dalam tahanan.' };
+    if (!ft.active) return { ok: false, msg: 'Tabung Yayasan Keluarga tidak aktif.' };
+    if (ft.lapsed) return { ok: false, msg: 'Pembelian menggunakan Tunai Yayasan disekat kerana Yayasan sedang digantung.' };
+
+    const assetType = assetPayload.trustAssetType || 'property';
+    if (assetType === 'collectible') {
+      const trustColCount = (ft.assets || []).filter(x => x && x.trustAssetType === 'collectible').length;
+      if (trustColCount >= this.MAX_TRUST_COLLECTIBLES) {
+        return { ok: false, msg: `Peti besi pusaka Yayasan penuh (${trustColCount}/${this.MAX_TRUST_COLLECTIBLES}). Lelong item lama dahulu.` };
+      }
+    }
+
+    const cost = Math.max(0, Math.round(Number(totalCost) || 0));
+    const buf = this.getTrustCashBuffer(s, ft);
+    if (buf.trustCashLocal < cost) {
+      return { ok: false, msg: 'Baki tunai Yayasan tidak mencukupi untuk pembelian aset ini.' };
+    }
+    if (cost > buf.spendableLocal) {
+      return {
+        ok: false,
+        msg: `Baki tunai Yayasan selepas pembelian mesti mengekalkan penampan keselamatan sekurang-kurangnya ${Utils.formatMoney(buf.bufferLocal, s.countryId)}. Baki boleh guna: ${Utils.formatMoney(buf.spendableLocal, s.countryId)}.`
+      };
+    }
+
+    const assetName = String(assetPayload.name || 'Aset Yayasan');
+    ft.balance = Math.round((ft.balance || 0) - cost);
+    if (cost > 0) this.logTrustCashFlow(s, -cost, `Pembelian Aset Yayasan: ${assetName}`, 'aset');
+
+    const trustAsset = {
+      ...assetPayload,
+      mortgage: 0,
+      annualMortgage: 0,
+      trustAssetType: assetType,
+      owner: 'trust',
+      inTrust: true,
+      isInTrust: true
+    };
+    ft.assets.push(trustAsset);
+    this.deduplicateTrustAssets(s);
+    if (cost > 0) this._adjustTrustBasis(s, cost);
+
+    GameState.addJournalEntry(
+      `🏛️ Tabung Yayasan Keluarga membeli terus ${trustAsset.icon || '🏛️'} ${assetName} secara tunai penuh (${Utils.formatMoney(cost, s.countryId)}) daripada Tunai Yayasan.`,
+      'milestone'
+    );
+    GameState.save();
+    return { ok: true, asset: trustAsset, msg: `${assetName} dibeli terus ke dalam Tabung Yayasan Keluarga!` };
+  },
+
   transferAssetToTrust(s, assetType, uid, proxyChannel = null, paymentSource = 'personal') {
     if (!s) return { ok: false, msg: 'Keadaan watak tidak sah.' };
     this.ensureFamilyTrust(s);

@@ -495,8 +495,13 @@ window.AssetsEngine = {
     const item = s.assetMarket.properties.find(x => x.lid === listingId);
     if (!item) return { ok: false, msg: 'Penyenaraian hartanah tidak ditemui.' };
 
+    const paymentSource = (opts && opts.paymentSource === 'trust') ? 'trust' : 'personal';
     const useInspection = Boolean(opts && opts.useInspection);
     const inspectionFee = useInspection ? Math.max(100, Math.round(item.price * 0.01)) : 0;
+
+    if (paymentSource === 'trust' && useMortgage) {
+      return { ok: false, msg: 'Pembelian menggunakan Tunai Yayasan hanya dibenarkan secara tunai penuh tanpa pinjaman.' };
+    }
 
     let downPay = item.price;
     let mortgage = 0;
@@ -513,11 +518,6 @@ window.AssetsEngine = {
     }
 
     const totalUpfront = downPay + inspectionFee;
-    if (s.money < totalUpfront) {
-      return { ok: false, msg: `Baki tidak mencukupi! Perlukan ${Utils.formatMoney(totalUpfront, s.countryId)} (${useMortgage ? 'Deposit 20%' : 'Tunai penuh'}${useInspection ? ' + Inspeksi 1%' : ''}).` };
-    }
-
-    s.money -= totalUpfront;
 
     // Risiko "Aset Busuk" (15%–20% peluang tersembunyi; turun kepada ~3% jika mengupah pemeriksa/inspeksi!)
     const lemonProb = useInspection ? 0.03 : 0.18;
@@ -547,6 +547,25 @@ window.AssetsEngine = {
       inspected: useInspection,
       countryId: s.countryId
     };
+
+    if (paymentSource === 'trust') {
+      if (!window.LegalInheritanceEngine || typeof LegalInheritanceEngine.buyAssetWithTrust !== 'function') {
+        return { ok: false, msg: 'Sistem pembelian aset Yayasan tidak tersedia.' };
+      }
+      const trustRes = LegalInheritanceEngine.buyAssetWithTrust(s, { ...prop, trustAssetType: 'property' }, totalUpfront);
+      if (!trustRes.ok) return trustRes;
+      s.assetMarket.properties = s.assetMarket.properties.filter(x => x.lid !== listingId);
+      if (item.prestige >= 7 && window.Dynasty) Dynasty.adjustReputation(Math.min(6, Math.round(item.prestige / 3)));
+      GameState.adjustStats({ happiness: 10 });
+      GameState.save();
+      return { ok: true, prop: trustRes.asset, msg: trustRes.msg };
+    }
+
+    if (s.money < totalUpfront) {
+      return { ok: false, msg: `Baki tidak mencukupi! Perlukan ${Utils.formatMoney(totalUpfront, s.countryId)} (${useMortgage ? 'Deposit 20%' : 'Tunai penuh'}${useInspection ? ' + Inspeksi 1%' : ''}).` };
+    }
+
+    s.money -= totalUpfront;
     s.assets.properties.push(prop);
     s.assetMarket.properties = s.assetMarket.properties.filter(x => x.lid !== listingId);
 
@@ -1388,7 +1407,7 @@ window.AssetsEngine = {
     return { ok: true };
   },
 
-  buyCollectible(listingId) {
+  buyCollectible(listingId, opts = {}) {
     const s = GameState.current;
     this.ensureFields(s);
     const item = s.assetMarket.collectibles.find(x => x.lid === listingId);
@@ -1397,14 +1416,7 @@ window.AssetsEngine = {
     if (item.isAuction) {
       return { ok: false, requiresAuction: true, msg: 'Item ini memerlukan penyertaan sesi lelongan tertutup.' };
     }
-    if (s.money < item.price) return { ok: false, msg: `Perlukan ${Utils.formatMoney(item.price, s.countryId)}.` };
-
-    s.money -= item.price;
-    if (window.GameState && GameState.logCashFlow) {
-      GameState.logCashFlow(s, -item.price, `Pembelian Koleksi: ${item.name}`, 'aset');
-    }
-    s.collectibleAcquisitionsThisYear = (s.collectibleAcquisitionsThisYear || 0) + 1;
-
+    const paymentSource = (opts && opts.paymentSource === 'trust') ? 'trust' : 'personal';
     const col = {
       uid: `col_${Date.now()}_${Utils.randInt(10, 99)}`,
       tplId: item.tplId,
@@ -1417,6 +1429,27 @@ window.AssetsEngine = {
       isHeirloom: false,
       ageInGenerations: 1
     };
+
+    if (paymentSource === 'trust') {
+      if (!window.LegalInheritanceEngine || typeof LegalInheritanceEngine.buyAssetWithTrust !== 'function') {
+        return { ok: false, msg: 'Sistem pembelian aset Yayasan tidak tersedia.' };
+      }
+      const trustRes = LegalInheritanceEngine.buyAssetWithTrust(s, { ...col, trustAssetType: 'collectible' }, item.price);
+      if (!trustRes.ok) return trustRes;
+      s.collectibleAcquisitionsThisYear = (s.collectibleAcquisitionsThisYear || 0) + 1;
+      s.assetMarket.collectibles = s.assetMarket.collectibles.filter(x => x.lid !== listingId);
+      GameState.adjustStats({ happiness: 9 });
+      GameState.save();
+      return { ok: true, msg: trustRes.msg };
+    }
+
+    if (s.money < item.price) return { ok: false, msg: `Perlukan ${Utils.formatMoney(item.price, s.countryId)}.` };
+
+    s.money -= item.price;
+    if (window.GameState && GameState.logCashFlow) {
+      GameState.logCashFlow(s, -item.price, `Pembelian Koleksi: ${item.name}`, 'aset');
+    }
+    s.collectibleAcquisitionsThisYear = (s.collectibleAcquisitionsThisYear || 0) + 1;
     s.assets.collectibles.push(col);
     s.assetMarket.collectibles = s.assetMarket.collectibles.filter(x => x.lid !== listingId);
 

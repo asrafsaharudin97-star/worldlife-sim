@@ -553,6 +553,22 @@ window.AssetModals = {
           </div>
         </label>
 
+        ${(isProp && !useMortgage && s.familyTrust && s.familyTrust.active && !s.familyTrust.lapsed && window.LegalInheritanceEngine && LegalInheritanceEngine.getTrustCashBuffer) ? (() => {
+          const buf = LegalInheritanceEngine.getTrustCashBuffer(s, s.familyTrust);
+          const persBal = Math.round(s.money || 0);
+          return `
+            <div class="migration-card" style="padding:8px 10px;margin-bottom:10px;border-color:var(--border-subtle);" id="asset-buy-paysrc-box" data-spendable="${buf.spendableLocal}" data-buffer="${buf.bufferLocal}">
+              <div style="font-size:11.5px;font-weight:700;color:var(--text-main);margin-bottom:6px;">Sumber Bayaran Pembelian (Tunai Penuh)</div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:4px;">
+                <button type="button" class="tab-pill btn-asset-buy-src active" data-psrc="personal" style="flex:1;min-width:130px;">💳 Duit Peribadi (${Utils.formatMoney(persBal, s.countryId)})</button>
+                <button type="button" class="tab-pill btn-asset-buy-src" data-psrc="trust" style="flex:1;min-width:130px;">🏛️ Tunai Yayasan (Boleh Guna: ${Utils.formatMoney(buf.spendableLocal, s.countryId)})</button>
+              </div>
+              <div style="font-size:10.5px;color:#64748b;">🛡️ Penampan keselamatan Yayasan dilindungi: <strong>${Utils.formatMoney(buf.bufferLocal, s.countryId)}</strong> • Belian Yayasan adalah tunai penuh tanpa pinjaman.</div>
+              <div id="asset-buy-src-warn" style="font-size:11px;color:#b91c1c;margin-top:4px;display:none;"></div>
+            </div>
+          `;
+        })() : ''}
+
         <div id="buy-total-display" class="info-banner" style="font-weight:700;text-align:center;">
           Jumlah Bayaran Semasa: ${Utils.formatMoney(baseUpfront + inspFee, s.countryId)}
         </div>
@@ -564,17 +580,41 @@ window.AssetModals = {
 
     const chk = document.getElementById('chk-asset-inspection');
     const disp = document.getElementById('buy-total-display');
-    if (chk && disp) {
-      chk.addEventListener('change', () => {
-        const tot = baseUpfront + (chk.checked ? inspFee : 0);
-        disp.textContent = `Jumlah Bayaran Semasa: ${Utils.formatMoney(tot, s.countryId)}`;
-      });
-    }
+    const confirmBtn = document.getElementById('btn-confirm-asset-purchase');
+    const srcBox = document.getElementById('asset-buy-paysrc-box');
+    const srcWarn = document.getElementById('asset-buy-src-warn');
+    let selectedPaySource = 'personal';
 
-    document.getElementById('btn-confirm-asset-purchase').addEventListener('click', () => {
+    const refreshBuyState = () => {
+      const tot = baseUpfront + (chk && chk.checked ? inspFee : 0);
+      if (disp) disp.textContent = `Jumlah Bayaran Semasa: ${Utils.formatMoney(tot, s.countryId)}`;
+      if (srcBox && confirmBtn && srcWarn) {
+        const spendable = Number(srcBox.dataset.spendable) || 0;
+        const buffer = Number(srcBox.dataset.buffer) || 0;
+        if (selectedPaySource === 'trust' && tot > spendable) {
+          srcWarn.textContent = `⚠️ Jumlah melebihi baki boleh guna Yayasan (${Utils.formatMoney(spendable, s.countryId)}). Penampan keselamatan ${Utils.formatMoney(buffer, s.countryId)} wajib dikekalkan.`;
+          srcWarn.style.display = '';
+          confirmBtn.disabled = true;
+        } else {
+          srcWarn.style.display = 'none';
+          confirmBtn.disabled = false;
+        }
+      }
+    };
+
+    if (chk) chk.addEventListener('change', refreshBuyState);
+    document.querySelectorAll('.btn-asset-buy-src').forEach(btn => {
+      btn.addEventListener('click', () => {
+        selectedPaySource = btn.dataset.psrc === 'trust' ? 'trust' : 'personal';
+        document.querySelectorAll('.btn-asset-buy-src').forEach(b => b.classList.toggle('active', b === btn));
+        refreshBuyState();
+      });
+    });
+
+    confirmBtn.addEventListener('click', () => {
       const useInspection = Boolean(chk && chk.checked);
       const res = isProp
-        ? AssetsEngine.buyProperty(listingId, useMortgage, { useInspection })
+        ? AssetsEngine.buyProperty(listingId, useMortgage, { useInspection, paymentSource: selectedPaySource })
         : AssetsEngine.buyVehicle(listingId, isUsed, { useInspection });
       App.toast(res.msg, res.ok ? (res.lemonRevealed ? 'error' : 'success') : 'error');
       App.renderAll();
@@ -1087,6 +1127,50 @@ window.AssetModals = {
             return;
           }
           this.showCollectibleAuctionModal(lid);
+          return;
+        }
+        if (s.familyTrust && s.familyTrust.active && !s.familyTrust.lapsed && window.LegalInheritanceEngine && LegalInheritanceEngine.getTrustCashBuffer && item) {
+          const buf = LegalInheritanceEngine.getTrustCashBuffer(s, s.familyTrust);
+          const persBal = Math.round(s.money || 0);
+          let colPaySrc = 'personal';
+          Modals.open({
+            icon: item.icon || '🏺',
+            title: `Beli ${item.name}`,
+            subtitle: `Harga: ${Utils.formatMoney(item.price, s.countryId)} (Tunai Penuh)`,
+            bodyHtml: `
+              <div class="migration-card" style="padding:8px 10px;margin-bottom:10px;border-color:var(--border-subtle);">
+                <div style="font-size:11.5px;font-weight:700;color:var(--text-main);margin-bottom:6px;">Pilih Sumber Bayaran</div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:4px;">
+                  <button type="button" class="tab-pill btn-col-pay-src active" data-psrc="personal" style="flex:1;min-width:130px;">💳 Duit Peribadi (${Utils.formatMoney(persBal, s.countryId)})</button>
+                  <button type="button" class="tab-pill btn-col-pay-src" data-psrc="trust" style="flex:1;min-width:130px;">🏛️ Tunai Yayasan (Boleh Guna: ${Utils.formatMoney(buf.spendableLocal, s.countryId)})</button>
+                </div>
+                <div style="font-size:10.5px;color:#64748b;">🛡️ Penampan keselamatan Yayasan dilindungi: <strong>${Utils.formatMoney(buf.bufferLocal, s.countryId)}</strong></div>
+                <div id="col-buy-src-warn" style="font-size:11px;color:#b91c1c;margin-top:4px;display:none;"></div>
+              </div>
+              <button type="button" class="primary-btn" id="btn-confirm-col-buy" style="width:100%;">✅ Sahkan Pembelian (${Utils.formatMoney(item.price, s.countryId)})</button>
+              <button type="button" class="ghost-btn" id="btn-cancel-col-buy" style="width:100%;margin-top:8px;">← Batal</button>
+            `
+          });
+          const cBtn = document.getElementById('btn-confirm-col-buy');
+          const cWarn = document.getElementById('col-buy-src-warn');
+          document.querySelectorAll('.btn-col-pay-src').forEach(btn => {
+            btn.addEventListener('click', () => {
+              colPaySrc = btn.dataset.psrc === 'trust' ? 'trust' : 'personal';
+              document.querySelectorAll('.btn-col-pay-src').forEach(x => x.classList.toggle('active', x === btn));
+              const blocked = colPaySrc === 'trust' && item.price > buf.spendableLocal;
+              if (cWarn) {
+                cWarn.textContent = blocked ? `⚠️ Harga melebihi baki boleh guna Yayasan (${Utils.formatMoney(buf.spendableLocal, s.countryId)}). Penampan ${Utils.formatMoney(buf.bufferLocal, s.countryId)} wajib dikekalkan.` : '';
+                cWarn.style.display = blocked ? '' : 'none';
+              }
+              if (cBtn) cBtn.disabled = blocked;
+            });
+          });
+          if (cBtn) cBtn.addEventListener('click', () => {
+            const r = AssetsEngine.buyCollectible(lid, { paymentSource: colPaySrc });
+            App.toast(r.msg, r.ok ? 'success' : 'error'); App.renderAll(); this.showHub('collectibles');
+          });
+          const xBtn = document.getElementById('btn-cancel-col-buy');
+          if (xBtn) xBtn.addEventListener('click', () => this.showHub('collectibles'));
           return;
         }
         const r = AssetsEngine.buyCollectible(lid);
