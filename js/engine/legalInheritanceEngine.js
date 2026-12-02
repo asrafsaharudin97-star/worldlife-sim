@@ -633,11 +633,11 @@ window.LegalInheritanceEngine = {
     return rawFee;
   },
 
-  FUND_MANAGER_YEAR_MULT: {
-    1: 1.0,
-    2: 1.85,
-    3: 2.65,
-    5: 4.0
+  FUND_MANAGER_YEAR_DISCOUNT: {
+    1: 1.00,
+    2: 0.95,
+    3: 0.90,
+    5: 0.85
   },
 
   FUND_MANAGER_TIER_PRICING: {
@@ -646,10 +646,11 @@ window.LegalInheritanceEngine = {
     elit: { mult: 1.5, minUsd: 25000, maxUsd: 10000000 }
   },
 
-  calculateFundManagerFee(s, trust = null, managerTierOrId = 'profesional', selectedYears = 1) {
+  calculateFundManagerFee(s, trust = null, managerTierOrId = 'profesional', years = 1) {
     const cid = (s && s.countryId) || 'MY';
-    const yrs = [1, 2, 3, 5].includes(Number(selectedYears)) ? Number(selectedYears) : 1;
-    const yrMult = this.FUND_MANAGER_YEAR_MULT[yrs] || 1.0;
+    const yrs = Math.max(1, Math.round(Number(years) || 1));
+    const discountMult = this.FUND_MANAGER_YEAR_DISCOUNT[yrs]
+      ?? Math.max(0.85, Number((1 - Math.min(0.15, (yrs - 1) * 0.04)).toFixed(2)));
     const tierKey = String(managerTierOrId || 'profesional').toLowerCase();
     const tierCfg = this.FUND_MANAGER_TIER_PRICING[tierKey] || this.FUND_MANAGER_TIER_PRICING.profesional;
 
@@ -658,21 +659,28 @@ window.LegalInheritanceEngine = {
       : Math.max(0, this.getTrustNetWorth(s));
     const trustUsd = Utils.localToUsd(trustNetWorthLocal, cid);
 
-    // Kadar berperingkat progresif (USD)
+    // Kadar berperingkat progresif tahunan (USD)
     const tier1 = Math.min(trustUsd, 10000000) * 0.005;                                          // $0 – $10M: 0.50%
     const tier2 = Math.max(0, Math.min(trustUsd, 100000000) - 10000000) * 0.0025;                // $10M – $100M: 0.25%
     const tier3 = Math.max(0, Math.min(trustUsd, 1000000000) - 100000000) * 0.001;               // $100M – $1B: 0.10%
     const tier4 = Math.max(0, trustUsd - 1000000000) * 0.0002;                                   // > $1B: 0.02%
 
-    const rawUsd = (tier1 + tier2 + tier3 + tier4) * yrMult * tierCfg.mult;
-    const isCapped = rawUsd > tierCfg.maxUsd;
-    const clampedUsd = Math.max(tierCfg.minUsd, Math.min(tierCfg.maxUsd, rawUsd));
-    const feeLocal = Math.max(1, Math.round(Utils.usdToLocal(clampedUsd, cid)));
-    const effectiveRatePct = trustUsd > 0 ? Number(((clampedUsd / trustUsd) * 100).toFixed(2)) : 0;
+    // Kenakan min & hard cap pada yuran TAHUNAN dahulu sebelum darab tempoh & diskaun
+    const rawAnnualUsd = (tier1 + tier2 + tier3 + tier4) * tierCfg.mult;
+    const isCapped = rawAnnualUsd > tierCfg.maxUsd;
+    const annualUsd = Math.max(tierCfg.minUsd, Math.min(tierCfg.maxUsd, rawAnnualUsd));
+    const annualFeeLocal = Math.max(1, Math.round(Utils.usdToLocal(annualUsd, cid)));
+
+    const feeLocal = Math.max(1, Math.round(annualFeeLocal * yrs * discountMult));
+    const feeUsd = Math.round(annualUsd * yrs * discountMult);
+    const effectiveRatePct = trustUsd > 0 ? Number(((annualUsd / trustUsd) * 100).toFixed(2)) : 0;
 
     return {
       feeLocal,
-      feeUsd: Math.round(clampedUsd),
+      feeUsd,
+      annualFeeLocal,
+      annualUsd: Math.round(annualUsd),
+      discountMult,
       effectiveRatePct,
       isCapped,
       minUsd: tierCfg.minUsd,

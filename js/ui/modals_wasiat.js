@@ -227,7 +227,7 @@ Object.assign(window.Modals, {
               const overCap = curMgrYrs + selectedMgrYears > maxMgrYrs;
               return `
                 <div style="font-size:11px;color:var(--text-secondary);margin-bottom:6px;">
-                  Yuran pengurusan berperingkat mengikut tahap (had maks setara $3M–$10M USD mengikut tahap).
+                  Yuran pengurusan berperingkat mengikut tahap (had maks tahunan setara $3M–$10M USD; kontrak lebih panjang menikmati penjimatan komitmen).
                 </div>
                 <div class="tab-pills" style="margin-bottom:8px;">
                   ${[1, 2, 3, 5].map(y => {
