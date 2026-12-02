@@ -1149,9 +1149,15 @@ window.AssetsEngine = {
   // --------------------------------------------------------------------------
   // 4. TINDAKAN PELABURAN (BELI / JUAL 25% / 50% / 100% / AMAUN + CUKAI JUALAN 2.5%)
   // --------------------------------------------------------------------------
-  buyInvestment(instId, amountLocal) {
+  buyInvestment(instId, amountLocal, paymentSource = 'personal') {
     const s = GameState.current;
     this.ensureFields(s);
+    if (paymentSource === 'trust') {
+      if (!window.LegalInheritanceEngine || typeof LegalInheritanceEngine.buyInvestmentWithTrust !== 'function') {
+        return { ok: false, msg: 'Enjin Yayasan tidak tersedia.' };
+      }
+      return LegalInheritanceEngine.buyInvestmentWithTrust(s, instId, amountLocal);
+    }
     if (s.prison && s.prison.inPrison) return { ok: false, msg: 'Akaun dagangan disekat semasa di penjara.' };
     const inst = AssetsData.INVESTMENTS.find(x => x.id === instId);
     if (!inst) return { ok: false, msg: 'Instrumen tidak ditemui.' };

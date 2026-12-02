@@ -387,7 +387,38 @@ window.AssetModals = {
   // --------------------------------------------------------------------------
   _renderInvestmentsTab(s, c) {
     const groups = [...new Set(AssetsData.INVESTMENTS.map(x => x.group))];
+    const trustReady = Boolean(s.familyTrust && s.familyTrust.active && !s.familyTrust.lapsed && window.LegalInheritanceEngine && LegalInheritanceEngine.getTrustCashBuffer);
+    if (!trustReady) this._invPaySource = 'personal';
+    const invPaySrc = (trustReady && this._invPaySource === 'trust') ? 'trust' : 'personal';
+    const buf = trustReady ? LegalInheritanceEngine.getTrustCashBuffer(s, s.familyTrust) : null;
+    const sampleFee = (trustReady && LegalInheritanceEngine.getTrustDirectPurchaseFee)
+      ? LegalInheritanceEngine.getTrustDirectPurchaseFee(s, s.familyTrust, Math.max(1, buf ? buf.spendableLocal : 0), 'investment')
+      : { fee: 0, rate: 0, label: '' };
+    const minFeeLocal = Math.max(1, Math.round(Utils.usdToLocal(500, s.countryId || 'MY')));
+    const canBuyWithSrc = invPaySrc === 'trust'
+      ? Boolean(buf && buf.spendableLocal > (sampleFee.rate > 0 ? minFeeLocal : 0))
+      : (s.money > 0);
+
     let html = '';
+    if (trustReady && buf) {
+      html += `
+        <div class="migration-card" style="padding:8px 10px;margin-bottom:10px;border-color:var(--border-subtle);" id="inv-buy-paysrc-box">
+          <div style="font-size:11.5px;font-weight:700;color:var(--text-main);margin-bottom:6px;">Sumber Bayaran Pelaburan</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:4px;">
+            <button type="button" class="tab-pill btn-inv-pay-src ${invPaySrc === 'personal' ? 'active' : ''}" data-psrc="personal" style="flex:1;min-width:130px;">💳 Duit Peribadi (${Utils.formatMoney(Math.round(s.money || 0), s.countryId)})</button>
+            <button type="button" class="tab-pill btn-inv-pay-src ${invPaySrc === 'trust' ? 'active' : ''}" data-psrc="trust" style="flex:1;min-width:130px;">🏛️ Tunai Yayasan (Boleh Guna: ${Utils.formatMoney(buf.spendableLocal, s.countryId)})</button>
+          </div>
+          ${invPaySrc === 'trust' ? `
+            <div style="font-size:10.5px;color:#64748b;">🛡️ Penampan keselamatan Yayasan dilindungi: <strong>${Utils.formatMoney(buf.bufferLocal, s.countryId)}</strong></div>
+            ${sampleFee.rate > 0 ? `
+              <div style="font-size:10.5px;color:#92400e;background:#fef3c7;border:1px solid #fde68a;border-radius:6px;padding:5px 7px;margin-top:5px;">
+                📌 <strong>${Utils.escapeHtml(sampleFee.label)} (${(sampleFee.rate * 100).toFixed(0)}%, min ${Utils.formatMoney(minFeeLocal, s.countryId)})</strong> akan ditambah pada setiap belian Tunai Yayasan.
+              </div>
+            ` : ''}
+          ` : ''}
+        </div>
+      `;
+    }
 
     groups.forEach(grp => {
       html += `<div class="section-heading">📊 ${Utils.escapeHtml(grp)}</div>`;
@@ -411,9 +442,9 @@ window.AssetModals = {
               ${Utils.escapeHtml(inst.desc)}
             </div>
             <div class="mig-actions" style="grid-template-columns:repeat(3,1fr);">
-              <button type="button" class="btn-sm secondary inv-buy-btn" data-inst="${inst.id}" data-pct="0.10" ${s.money <= 0 ? 'disabled' : ''}>Labur 10%</button>
-              <button type="button" class="btn-sm secondary inv-buy-btn" data-inst="${inst.id}" data-pct="0.25" ${s.money <= 0 ? 'disabled' : ''}>Labur 25%</button>
-              <button type="button" class="btn-sm primary inv-buy-btn" data-inst="${inst.id}" data-pct="0.50" ${s.money <= 0 ? 'disabled' : ''}>Labur 50%</button>
+              <button type="button" class="btn-sm secondary inv-buy-btn" data-inst="${inst.id}" data-pct="0.10" ${!canBuyWithSrc ? 'disabled' : ''}>Labur 10%</button>
+              <button type="button" class="btn-sm secondary inv-buy-btn" data-inst="${inst.id}" data-pct="0.25" ${!canBuyWithSrc ? 'disabled' : ''}>Labur 25%</button>
+              <button type="button" class="btn-sm primary inv-buy-btn" data-inst="${inst.id}" data-pct="0.50" ${!canBuyWithSrc ? 'disabled' : ''}>Labur 50%</button>
             </div>
           </div>
         `;
@@ -564,6 +595,7 @@ window.AssetModals = {
                 <button type="button" class="tab-pill btn-asset-buy-src" data-psrc="trust" style="flex:1;min-width:130px;">🏛️ Tunai Yayasan (Boleh Guna: ${Utils.formatMoney(buf.spendableLocal, s.countryId)})</button>
               </div>
               <div style="font-size:10.5px;color:#64748b;">🛡️ Penampan keselamatan Yayasan dilindungi: <strong>${Utils.formatMoney(buf.bufferLocal, s.countryId)}</strong> • Belian Yayasan adalah tunai penuh tanpa pinjaman.</div>
+              <div id="asset-buy-fee-box" style="font-size:11px;color:#92400e;background:#fef3c7;border:1px solid #fde68a;border-radius:6px;padding:6px 8px;margin-top:5px;display:none;"></div>
               <div id="asset-buy-src-warn" style="font-size:11px;color:#b91c1c;margin-top:4px;display:none;"></div>
             </div>
           `;
@@ -582,17 +614,30 @@ window.AssetModals = {
     const disp = document.getElementById('buy-total-display');
     const confirmBtn = document.getElementById('btn-confirm-asset-purchase');
     const srcBox = document.getElementById('asset-buy-paysrc-box');
+    const feeBox = document.getElementById('asset-buy-fee-box');
     const srcWarn = document.getElementById('asset-buy-src-warn');
     let selectedPaySource = 'personal';
 
     const refreshBuyState = () => {
       const tot = baseUpfront + (chk && chk.checked ? inspFee : 0);
-      if (disp) disp.textContent = `Jumlah Bayaran Semasa: ${Utils.formatMoney(tot, s.countryId)}`;
+      const feeInfo = (selectedPaySource === 'trust' && window.LegalInheritanceEngine && LegalInheritanceEngine.getTrustDirectPurchaseFee)
+        ? LegalInheritanceEngine.getTrustDirectPurchaseFee(s, s.familyTrust, tot, 'asset')
+        : { fee: 0, rate: 0, label: '' };
+      const totalDebit = tot + (feeInfo.fee || 0);
+      if (disp) disp.textContent = `Jumlah Bayaran Semasa: ${Utils.formatMoney(totalDebit, s.countryId)}`;
+      if (feeBox) {
+        if (selectedPaySource === 'trust' && feeInfo.fee > 0) {
+          feeBox.innerHTML = `Harga Asas: <strong>${Utils.formatMoney(tot, s.countryId)}</strong> • ${Utils.escapeHtml(feeInfo.label)}: <strong>${Utils.formatMoney(feeInfo.fee, s.countryId)}</strong><br/>Jumlah Tolakan Tunai Yayasan: <strong>${Utils.formatMoney(totalDebit, s.countryId)}</strong>`;
+          feeBox.style.display = '';
+        } else {
+          feeBox.style.display = 'none';
+        }
+      }
       if (srcBox && confirmBtn && srcWarn) {
         const spendable = Number(srcBox.dataset.spendable) || 0;
         const buffer = Number(srcBox.dataset.buffer) || 0;
-        if (selectedPaySource === 'trust' && tot > spendable) {
-          srcWarn.textContent = `⚠️ Jumlah melebihi baki boleh guna Yayasan (${Utils.formatMoney(spendable, s.countryId)}). Penampan keselamatan ${Utils.formatMoney(buffer, s.countryId)} wajib dikekalkan.`;
+        if (selectedPaySource === 'trust' && totalDebit > spendable) {
+          srcWarn.textContent = `⚠️ Jumlah tolakan (${Utils.formatMoney(totalDebit, s.countryId)}) melebihi baki boleh guna Yayasan (${Utils.formatMoney(spendable, s.countryId)}). Penampan keselamatan ${Utils.formatMoney(buffer, s.countryId)} wajib dikekalkan.`;
           srcWarn.style.display = '';
           confirmBtn.disabled = true;
         } else {
@@ -1111,9 +1156,30 @@ window.AssetModals = {
         this.showPurchaseConfirmModal({ assetType: 'vehicle', listingId: b.dataset.lid, isUsed: b.dataset.used === '1' });
       }));
     } else if (tab === 'investments') {
+      document.querySelectorAll('.btn-inv-pay-src').forEach(btn => btn.addEventListener('click', () => {
+        this._invPaySource = btn.dataset.psrc === 'trust' ? 'trust' : 'personal';
+        this.showHub('investments');
+      }));
       document.querySelectorAll('.inv-buy-btn').forEach(b => b.addEventListener('click', () => {
-        const spend = Math.round(s.money * Number(b.dataset.pct));
-        const r = AssetsEngine.buyInvestment(b.dataset.inst, spend);
+        const paySrc = (this._invPaySource === 'trust' && s.familyTrust && s.familyTrust.active && !s.familyTrust.lapsed) ? 'trust' : 'personal';
+        const pct = Number(b.dataset.pct) || 0.1;
+        let spend = Math.round(s.money * pct);
+        if (paySrc === 'trust' && window.LegalInheritanceEngine && LegalInheritanceEngine.getTrustCashBuffer) {
+          const buf = LegalInheritanceEngine.getTrustCashBuffer(s, s.familyTrust);
+          const spendable = Math.max(0, buf.spendableLocal || 0);
+          spend = Math.round(spendable * pct);
+          const feeInfo = LegalInheritanceEngine.getTrustDirectPurchaseFee
+            ? LegalInheritanceEngine.getTrustDirectPurchaseFee(s, s.familyTrust, spend, 'investment')
+            : { fee: 0, rate: 0 };
+          if (spend + feeInfo.fee > spendable) {
+            spend = Math.max(0, Math.floor(spendable / (1 + (feeInfo.rate || 0))));
+            const recheck = LegalInheritanceEngine.getTrustDirectPurchaseFee
+              ? LegalInheritanceEngine.getTrustDirectPurchaseFee(s, s.familyTrust, spend, 'investment')
+              : { fee: 0 };
+            if (spend + recheck.fee > spendable) spend = Math.max(0, spendable - recheck.fee);
+          }
+        }
+        const r = AssetsEngine.buyInvestment(b.dataset.inst, spend, paySrc);
         App.toast(r.msg, r.ok ? 'success' : 'error'); App.renderAll(); this.showHub('investments');
       }));
     } else if (tab === 'collectibles') {
@@ -1132,6 +1198,10 @@ window.AssetModals = {
         if (s.familyTrust && s.familyTrust.active && !s.familyTrust.lapsed && window.LegalInheritanceEngine && LegalInheritanceEngine.getTrustCashBuffer && item) {
           const buf = LegalInheritanceEngine.getTrustCashBuffer(s, s.familyTrust);
           const persBal = Math.round(s.money || 0);
+          const trustFeeInfo = LegalInheritanceEngine.getTrustDirectPurchaseFee
+            ? LegalInheritanceEngine.getTrustDirectPurchaseFee(s, s.familyTrust, item.price, 'asset')
+            : { fee: 0, rate: 0, label: '' };
+          const trustTotalDebit = item.price + (trustFeeInfo.fee || 0);
           let colPaySrc = 'personal';
           Modals.open({
             icon: item.icon || '🏺',
@@ -1145,6 +1215,7 @@ window.AssetModals = {
                   <button type="button" class="tab-pill btn-col-pay-src" data-psrc="trust" style="flex:1;min-width:130px;">🏛️ Tunai Yayasan (Boleh Guna: ${Utils.formatMoney(buf.spendableLocal, s.countryId)})</button>
                 </div>
                 <div style="font-size:10.5px;color:#64748b;">🛡️ Penampan keselamatan Yayasan dilindungi: <strong>${Utils.formatMoney(buf.bufferLocal, s.countryId)}</strong></div>
+                <div id="col-buy-fee-box" style="font-size:11px;color:#92400e;background:#fef3c7;border:1px solid #fde68a;border-radius:6px;padding:6px 8px;margin-top:5px;display:none;"></div>
                 <div id="col-buy-src-warn" style="font-size:11px;color:#b91c1c;margin-top:4px;display:none;"></div>
               </div>
               <button type="button" class="primary-btn" id="btn-confirm-col-buy" style="width:100%;">✅ Sahkan Pembelian (${Utils.formatMoney(item.price, s.countryId)})</button>
@@ -1152,17 +1223,30 @@ window.AssetModals = {
             `
           });
           const cBtn = document.getElementById('btn-confirm-col-buy');
+          const cFee = document.getElementById('col-buy-fee-box');
           const cWarn = document.getElementById('col-buy-src-warn');
           document.querySelectorAll('.btn-col-pay-src').forEach(btn => {
             btn.addEventListener('click', () => {
               colPaySrc = btn.dataset.psrc === 'trust' ? 'trust' : 'personal';
               document.querySelectorAll('.btn-col-pay-src').forEach(x => x.classList.toggle('active', x === btn));
-              const blocked = colPaySrc === 'trust' && item.price > buf.spendableLocal;
+              const effTotal = colPaySrc === 'trust' ? trustTotalDebit : item.price;
+              const blocked = colPaySrc === 'trust' && trustTotalDebit > buf.spendableLocal;
+              if (cFee) {
+                if (colPaySrc === 'trust' && trustFeeInfo.fee > 0) {
+                  cFee.innerHTML = `Harga Asas: <strong>${Utils.formatMoney(item.price, s.countryId)}</strong> • ${Utils.escapeHtml(trustFeeInfo.label)}: <strong>${Utils.formatMoney(trustFeeInfo.fee, s.countryId)}</strong><br/>Jumlah Tolakan Tunai Yayasan: <strong>${Utils.formatMoney(trustTotalDebit, s.countryId)}</strong>`;
+                  cFee.style.display = '';
+                } else {
+                  cFee.style.display = 'none';
+                }
+              }
               if (cWarn) {
-                cWarn.textContent = blocked ? `⚠️ Harga melebihi baki boleh guna Yayasan (${Utils.formatMoney(buf.spendableLocal, s.countryId)}). Penampan ${Utils.formatMoney(buf.bufferLocal, s.countryId)} wajib dikekalkan.` : '';
+                cWarn.textContent = blocked ? `⚠️ Jumlah tolakan (${Utils.formatMoney(trustTotalDebit, s.countryId)}) melebihi baki boleh guna Yayasan (${Utils.formatMoney(buf.spendableLocal, s.countryId)}). Penampan ${Utils.formatMoney(buf.bufferLocal, s.countryId)} wajib dikekalkan.` : '';
                 cWarn.style.display = blocked ? '' : 'none';
               }
-              if (cBtn) cBtn.disabled = blocked;
+              if (cBtn) {
+                cBtn.disabled = blocked;
+                cBtn.textContent = `✅ Sahkan Pembelian (${Utils.formatMoney(effTotal, s.countryId)})`;
+              }
             });
           });
           if (cBtn) cBtn.addEventListener('click', () => {

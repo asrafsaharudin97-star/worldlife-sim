@@ -1127,6 +1127,22 @@ window.LegalInheritanceEngine = {
     return ft.latestFundReport;
   },
 
+  getTrustDirectPurchaseFee(s, ft, baseCost, purchaseType = 'asset') {
+    const cost = Math.max(0, Math.round(Number(baseCost) || 0));
+    if (!s || !ft || cost <= 0 || !this.isTrustOffshore(s)) {
+      return { fee: 0, rate: 0, label: '' };
+    }
+    const domC = this.getTrustDomicileCountry(s);
+    const rates = this.getTrustCountryRates(domC);
+    const isTaxHaven = Boolean(rates && rates.isTaxHaven);
+    const isInv = purchaseType === 'investment';
+    const rate = isInv ? (isTaxHaven ? 0.02 : 0.01) : (isTaxHaven ? 0.04 : 0.02);
+    const label = isInv ? 'Yuran Brokeraj Luar Pesisir' : 'Yuran Perantara SPV';
+    const minFee = Math.max(1, Math.round(Utils.usdToLocal(500, s.countryId || 'MY')));
+    const fee = Math.max(minFee, Math.round(cost * rate));
+    return { fee: Math.round(fee), rate, label };
+  },
+
   buyAssetWithTrust(s, assetPayload, totalCost) {
     if (!s || !assetPayload) return { ok: false, msg: 'Maklumat pembelian aset Yayasan tidak sah.' };
     this.ensureFamilyTrust(s);
@@ -1144,21 +1160,24 @@ window.LegalInheritanceEngine = {
       }
     }
 
-    const cost = Math.max(0, Math.round(Number(totalCost) || 0));
+    const baseCost = Math.max(0, Math.round(Number(totalCost) || 0));
+    const feeInfo = this.getTrustDirectPurchaseFee(s, ft, baseCost, 'asset');
+    const totalDebit = baseCost + feeInfo.fee;
     const buf = this.getTrustCashBuffer(s, ft);
-    if (buf.trustCashLocal < cost) {
-      return { ok: false, msg: 'Baki tunai Yayasan tidak mencukupi untuk pembelian aset ini.' };
+    if (buf.trustCashLocal < totalDebit) {
+      return { ok: false, msg: 'Baki tunai Yayasan tidak mencukupi untuk pembelian aset ini (termasuk yuran berkaitan).' };
     }
-    if (cost > buf.spendableLocal) {
+    if (totalDebit > buf.spendableLocal) {
       return {
         ok: false,
-        msg: `Baki tunai Yayasan selepas pembelian mesti mengekalkan penampan keselamatan sekurang-kurangnya ${Utils.formatMoney(buf.bufferLocal, s.countryId)}. Baki boleh guna: ${Utils.formatMoney(buf.spendableLocal, s.countryId)}.`
+        msg: `Jumlah tolakan (${Utils.formatMoney(totalDebit, s.countryId)}) melebihi baki boleh guna Yayasan (${Utils.formatMoney(buf.spendableLocal, s.countryId)}). Penampan keselamatan ${Utils.formatMoney(buf.bufferLocal, s.countryId)} wajib dikekalkan.`
       };
     }
 
     const assetName = String(assetPayload.name || 'Aset Yayasan');
-    ft.balance = Math.round((ft.balance || 0) - cost);
-    if (cost > 0) this.logTrustCashFlow(s, -cost, `Pembelian Aset Yayasan: ${assetName}`, 'aset');
+    ft.balance = Math.round((ft.balance || 0) - totalDebit);
+    if (baseCost > 0) this.logTrustCashFlow(s, -baseCost, `Pembelian Aset Yayasan: ${assetName}`, 'aset');
+    if (feeInfo.fee > 0) this.logTrustCashFlow(s, -feeInfo.fee, `${feeInfo.label}: ${assetName}`, 'yuran');
 
     const trustAsset = {
       ...assetPayload,
@@ -1171,14 +1190,71 @@ window.LegalInheritanceEngine = {
     };
     ft.assets.push(trustAsset);
     this.deduplicateTrustAssets(s);
-    if (cost > 0) this._adjustTrustBasis(s, cost);
+    if (baseCost > 0) this._adjustTrustBasis(s, baseCost);
 
+    const feeNote = feeInfo.fee > 0 ? ` + ${feeInfo.label} ${Utils.formatMoney(feeInfo.fee, s.countryId)}` : '';
     GameState.addJournalEntry(
-      `🏛️ Tabung Yayasan Keluarga membeli terus ${trustAsset.icon || '🏛️'} ${assetName} secara tunai penuh (${Utils.formatMoney(cost, s.countryId)}) daripada Tunai Yayasan.`,
+      `🏛️ Tabung Yayasan Keluarga membeli terus ${trustAsset.icon || '🏛️'} ${assetName} secara tunai penuh (${Utils.formatMoney(baseCost, s.countryId)}${feeNote}) daripada Tunai Yayasan.`,
       'milestone'
     );
     GameState.save();
     return { ok: true, asset: trustAsset, msg: `${assetName} dibeli terus ke dalam Tabung Yayasan Keluarga!` };
+  },
+
+  buyInvestmentWithTrust(s, instId, amountLocal) {
+    if (!s || !instId) return { ok: false, msg: 'Maklumat pelaburan Yayasan tidak sah.' };
+    this.ensureFamilyTrust(s);
+    const ft = s.familyTrust;
+    if (s.age < 18) return { ok: false, msg: 'Hanya dibuka untuk umur 18 tahun ke atas.' };
+    if (s.prison && s.prison.inPrison) return { ok: false, msg: 'Akaun dagangan disekat semasa dalam tahanan.' };
+    if (!ft.active) return { ok: false, msg: 'Tabung Yayasan Keluarga tidak aktif.' };
+    if (ft.lapsed) return { ok: false, msg: 'Pembelian menggunakan Tunai Yayasan disekat kerana Yayasan sedang digantung.' };
+
+    const inst = (window.AssetsData && Array.isArray(AssetsData.INVESTMENTS))
+      ? AssetsData.INVESTMENTS.find(x => x.id === instId)
+      : null;
+    if (!inst) return { ok: false, msg: 'Instrumen pelaburan tidak ditemui.' };
+
+    const mPrice = (s.assetMarket && s.assetMarket.invPrices && s.assetMarket.invPrices[instId] && s.assetMarket.invPrices[instId].price)
+      || (window.AssetsEngine && AssetsEngine._scaleUsdToLocal ? AssetsEngine._scaleUsdToLocal(inst.baseUnitUsd, s.countryId, false) : 100);
+    const unitPrice = Math.max(1, Math.round(Number(mPrice) || 100));
+
+    const baseCost = Math.max(0, Math.round(Number(amountLocal) || 0));
+    if (baseCost <= 0) return { ok: false, msg: 'Amaun pelaburan tidak sah.' };
+
+    const feeInfo = this.getTrustDirectPurchaseFee(s, ft, baseCost, 'investment');
+    const totalDebit = baseCost + feeInfo.fee;
+    const buf = this.getTrustCashBuffer(s, ft);
+    if (buf.trustCashLocal < totalDebit) {
+      return { ok: false, msg: 'Baki tunai Yayasan tidak mencukupi untuk pelaburan ini (termasuk yuran brokeraj).' };
+    }
+    if (totalDebit > buf.spendableLocal) {
+      return {
+        ok: false,
+        msg: `Jumlah tolakan (${Utils.formatMoney(totalDebit, s.countryId)}) melebihi baki boleh guna Yayasan (${Utils.formatMoney(buf.spendableLocal, s.countryId)}). Penampan keselamatan ${Utils.formatMoney(buf.bufferLocal, s.countryId)} wajib dikekalkan.`
+      };
+    }
+
+    const unitsBought = baseCost / unitPrice;
+    const existing = ft.investments.find(h => h && h.instId === instId);
+    if (existing) {
+      existing.units += unitsBought;
+      existing.totalCost = Math.round((existing.totalCost || 0) + baseCost);
+    } else {
+      ft.investments.push({ instId, units: unitsBought, totalCost: baseCost });
+    }
+
+    ft.balance = Math.round((ft.balance || 0) - totalDebit);
+    this.logTrustCashFlow(s, -baseCost, `Pelaburan Yayasan: ${inst.name}`, 'pelaburan');
+    if (feeInfo.fee > 0) this.logTrustCashFlow(s, -feeInfo.fee, `${feeInfo.label}: ${inst.name}`, 'yuran');
+    this._adjustTrustBasis(s, baseCost);
+
+    const feeNote = feeInfo.fee > 0 ? ` + ${feeInfo.label} ${Utils.formatMoney(feeInfo.fee, s.countryId)}` : '';
+    GameState.addJournalEntry(
+      `📈 Tabung Yayasan Keluarga melabur ${Utils.formatMoney(baseCost, s.countryId)}${feeNote} dalam ${inst.icon || '📈'} ${inst.name} daripada Tunai Yayasan.`
+    );
+    GameState.save();
+    return { ok: true, msg: `Yayasan berjaya melabur ${Utils.formatMoney(baseCost, s.countryId)} dalam ${inst.name}!` };
   },
 
   transferAssetToTrust(s, assetType, uid, proxyChannel = null, paymentSource = 'personal') {
