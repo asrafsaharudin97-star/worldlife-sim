@@ -266,30 +266,41 @@ Object.assign(window.Modals, {
                 const isAll = filterMode === 'all';
                 const targetYear = isAll ? null : Number(filterMode);
                 const filtered = isAll
-                  ? allLogs
+                  ? allLogs.filter(tr => tr && Number(tr.year) >= currentYear - 2)
                   : allLogs.filter(tr => tr && Number(tr.year) === targetYear);
                 const inflow = filtered.reduce((sum, tr) => sum + (tr.type === 'in' ? (Number(tr.amount) || 0) : 0), 0);
                 const outflow = filtered.reduce((sum, tr) => sum + (tr.type !== 'in' ? (Number(tr.amount) || 0) : 0), 0);
                 const net = inflow - outflow;
+                const lifeIn = typeof ft.lifetimeCashIn === 'number' ? Math.round(ft.lifetimeCashIn) : inflow;
+                const lifeOut = typeof ft.lifetimeCashOut === 'number' ? Math.round(ft.lifetimeCashOut) : outflow;
+                const lifeNet = lifeIn - lifeOut;
                 const titleText = isAll
-                  ? '📒 Penyata Aliran Tunai Yayasan (Semua Tahun)'
+                  ? '📒 Penyata Aliran Tunai Yayasan (3 Tahun Terkini)'
                   : `📒 Penyata Aliran Tunai Yayasan (Tahun ${targetYear})`;
                 const pillStyle = (active) => active
                   ? 'background:var(--primary,#2563eb);color:#fff;border:1px solid var(--primary,#2563eb);'
                   : 'background:var(--bg-card);color:var(--text-main);border:1px solid var(--border-subtle);';
                 return `
-                  <div style="font-size:11.5px;font-weight:700;color:var(--text-main);margin-bottom:5px;">${titleText}</div>
+                  <div style="font-size:10.5px;background:var(--bg-muted);border:1px solid var(--border-subtle);border-radius:6px;padding:5px 8px;margin-bottom:6px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;">
+                    <span style="font-weight:700;color:var(--text-main);">📊 Sepanjang Hayat:</span>
+                    <span>Masuk <strong style="color:var(--green);">+${fmt(lifeIn)}</strong></span>
+                    <span>Keluar <strong style="color:var(--red);">-${fmt(lifeOut)}</strong></span>
+                    <span>Bersih <strong style="color:${lifeNet >= 0 ? 'var(--green)' : 'var(--red)'};">${lifeNet >= 0 ? '+' : '-'}${fmt(Math.abs(lifeNet))}</strong></span>
+                  </div>
+                  <div style="font-size:11.5px;font-weight:700;color:var(--text-main);margin-bottom:4px;">${titleText}</div>
+                  <div style="font-size:10px;color:var(--text-muted);margin-bottom:5px;">Rekod transaksi terperinci disimpan bagi 3 tahun terkini sahaja.</div>
                   <div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:6px;">
                     <button type="button" class="btn-trust-cf-filter" data-tcf-filter="${currentYear}" style="font-size:10.5px;font-weight:600;padding:3px 8px;border-radius:999px;cursor:pointer;${pillStyle(String(filterMode) === String(currentYear))}">Tahun ${currentYear}</button>
                     <button type="button" class="btn-trust-cf-filter" data-tcf-filter="${currentYear - 1}" style="font-size:10.5px;font-weight:600;padding:3px 8px;border-radius:999px;cursor:pointer;${pillStyle(String(filterMode) === String(currentYear - 1))}">Tahun ${currentYear - 1}</button>
-                    <button type="button" class="btn-trust-cf-filter" data-tcf-filter="all" style="font-size:10.5px;font-weight:600;padding:3px 8px;border-radius:999px;cursor:pointer;${pillStyle(isAll)}">Semua</button>
+                    <button type="button" class="btn-trust-cf-filter" data-tcf-filter="${currentYear - 2}" style="font-size:10.5px;font-weight:600;padding:3px 8px;border-radius:999px;cursor:pointer;${pillStyle(String(filterMode) === String(currentYear - 2))}">Tahun ${currentYear - 2}</button>
+                    <button type="button" class="btn-trust-cf-filter" data-tcf-filter="all" style="font-size:10.5px;font-weight:600;padding:3px 8px;border-radius:999px;cursor:pointer;${pillStyle(isAll)}">3 Tahun</button>
                   </div>
                   <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;font-size:11px;margin-bottom:6px;background:var(--bg-muted);padding:6px 8px;border-radius:6px;">
                     <span>Masuk: <strong style="color:var(--green);">+${fmt(inflow)}</strong></span>
                     <span>Keluar: <strong style="color:var(--red);">-${fmt(outflow)}</strong></span>
                     <span>Bersih: <strong style="color:${net >= 0 ? 'var(--green)' : 'var(--red)'};">${net >= 0 ? '+' : '-'}${fmt(Math.abs(net))}</strong></span>
                   </div>
-                  ${filtered.length === 0 ? `<div style="font-size:11px;color:var(--text-muted);">Tiada transaksi direkodkan bagi tahun ini.</div>` : `
+                  ${filtered.length === 0 ? `<div style="font-size:11px;color:var(--text-muted);">Tiada transaksi direkodkan bagi tempoh ini.</div>` : `
                     <div style="display:flex;flex-direction:column;gap:4px;max-height:160px;overflow-y:auto;">
                       ${filtered.map(tr => `
                         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:10.5px;padding:4px 6px;background:var(--bg-card);border:1px solid var(--border-subtle);border-radius:6px;">
@@ -340,9 +351,12 @@ Object.assign(window.Modals, {
                   </div>
                   <div style="font-size:12px;font-weight:700;color:#1e293b;margin-bottom:6px;">${Utils.escapeHtml(rep.tajuk)}</div>
                   <div style="font-size:11.5px;color:#334155;line-height:1.5;display:flex;flex-direction:column;gap:5px;">
-                    <div><strong>📈 Untung &amp; Rugi:</strong> ${Utils.escapeHtml(rep.untungRugi)}</div>
-                    <div><strong>⚠️ Aset &amp; Faktor Berisiko:</strong> ${Utils.escapeHtml(rep.asetBerisiko)}</div>
-                    <div><strong>🧭 Pelan Jangka Panjang:</strong> ${Utils.escapeHtml(rep.pelanJangkaPanjang)}</div>
+                    <div><strong>📈 Untung &amp; Rugi:</strong> ${Utils.escapeHtml(rep.untungRugi || rep.ringkasanPrestasi || '')}</div>
+                    <div><strong>⚠️ Aset &amp; Faktor Berisiko:</strong> ${Utils.escapeHtml(rep.asetBerisiko || '')}</div>
+                    ${rep.cadanganJual ? `<div><strong>🔴 Cadangan Jual / Kurangkan:</strong> ${Utils.escapeHtml(rep.cadanganJual)}</div>` : ''}
+                    ${rep.cadanganSimpan ? `<div><strong>🟢 Cadangan Simpan / Kembangkan:</strong> ${Utils.escapeHtml(rep.cadanganSimpan)}</div>` : ''}
+                    ${rep.tindakanSegera ? `<div><strong>⚡ Tindakan Segera:</strong> ${Utils.escapeHtml(rep.tindakanSegera)}</div>` : ''}
+                    <div><strong>🧭 Pelan Jangka Panjang:</strong> ${Utils.escapeHtml(rep.pelanJangkaPanjang || rep.pelanTindakan || '')}</div>
                   </div>
                   ${trustCfHtml}
                 </div>

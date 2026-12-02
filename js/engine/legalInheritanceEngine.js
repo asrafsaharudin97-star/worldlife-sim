@@ -248,6 +248,7 @@ window.LegalInheritanceEngine = {
     if ('suspended' in ft) ft.suspended = false;
     if ('isSuspended' in ft) ft.isSuspended = false;
     if ('feeOverdue' in ft) ft.feeOverdue = false;
+    this.pruneTrustCashFlowLog(s, ft);
     if (!Array.isArray(s.trustHistory)) s.trustHistory = [];
 
     // Migrasi selamat untuk simpanan lama yang pernah memilih pewaris tunggal 100%
@@ -480,22 +481,53 @@ window.LegalInheritanceEngine = {
     return { ok: true, msg: `Domisil Yayasan berjaya dipindahkan ke ${newC ? newC.name : destId}!` };
   },
 
+  pruneTrustCashFlowLog(s, ft) {
+    if (!ft) return;
+    if (!Array.isArray(ft.cashFlowLog)) ft.cashFlowLog = [];
+    // Migrasi selamat untuk save lama sebelum pemangkasan
+    if (typeof ft.lifetimeCashIn !== 'number' || Number.isNaN(ft.lifetimeCashIn) || typeof ft.lifetimeCashOut !== 'number' || Number.isNaN(ft.lifetimeCashOut)) {
+      let sumIn = 0;
+      let sumOut = 0;
+      ft.cashFlowLog.forEach(tr => {
+        if (!tr) return;
+        const amt = Math.max(0, Math.round(Number(tr.amount) || 0));
+        if (tr.type === 'in') sumIn += amt;
+        else sumOut += amt;
+      });
+      if (typeof ft.lifetimeCashIn !== 'number' || Number.isNaN(ft.lifetimeCashIn)) ft.lifetimeCashIn = Math.round(sumIn);
+      if (typeof ft.lifetimeCashOut !== 'number' || Number.isNaN(ft.lifetimeCashOut)) ft.lifetimeCashOut = Math.round(sumOut);
+    }
+    const curYear = Number(s && s.year) || 2026;
+    const minYear = curYear - 2;
+    ft.cashFlowLog = ft.cashFlowLog.filter(tr => tr && Number(tr.year) >= minYear);
+    if (ft.cashFlowLog.length > 250) {
+      ft.cashFlowLog = ft.cashFlowLog.slice(0, 250);
+    }
+  },
+
   logTrustCashFlow(s, delta, label = 'Transaksi Yayasan', category = 'yayasan') {
     if (!s || !s.familyTrust) return;
     const num = Math.round(Number(delta) || 0);
     if (!Number.isFinite(num) || num === 0) return;
     const ft = s.familyTrust;
     if (!Array.isArray(ft.cashFlowLog)) ft.cashFlowLog = [];
+    if (typeof ft.lifetimeCashIn !== 'number' || typeof ft.lifetimeCashOut !== 'number') {
+      this.pruneTrustCashFlowLog(s, ft);
+    }
+    const absAmt = Math.abs(num);
+    if (num > 0) ft.lifetimeCashIn = Math.round((ft.lifetimeCashIn || 0) + absAmt);
+    else ft.lifetimeCashOut = Math.round((ft.lifetimeCashOut || 0) + absAmt);
+
     ft.cashFlowLog.unshift({
       year: Number(s.year) || 2026,
       age: Number(s.age) || 0,
       type: num > 0 ? 'in' : 'out',
-      amount: Math.abs(num),
+      amount: absAmt,
       balanceAfter: Math.max(0, Math.round(Number(ft.balance) || 0)),
       label: String(label).slice(0, 90),
       category: String(category || 'yayasan')
     });
-    if (ft.cashFlowLog.length > 60) ft.cashFlowLog = ft.cashFlowLog.slice(0, 60);
+    this.pruneTrustCashFlowLog(s, ft);
   },
 
   getTrustCashFlowSummary(s) {
@@ -780,6 +812,112 @@ window.LegalInheritanceEngine = {
     return { ok: true, msg: `${mgrName} (${offer.title}) dilantik untuk kontrak ${yrs} tahun!` };
   },
 
+  buildFundReportPortfolioSummary(s, ft) {
+    const fmt = (v) => Utils.formatMoney(Math.abs(Math.round(Number(v) || 0)), s.countryId);
+    const fmtSigned = (v) => {
+      const n = Math.round(Number(v) || 0);
+      return `${n > 0 ? '+' : n < 0 ? '-' : ''}${fmt(n)}`;
+    };
+    const currentNetWorth = this.getTrustNetWorth(s);
+    const invDefs = (window.AssetsData && Array.isArray(AssetsData.INVESTMENTS)) ? AssetsData.INVESTMENTS : [];
+
+    const invItems = (Array.isArray(ft.investments) ? ft.investments : [])
+      .filter(h => h && (h.units || 0) > 0)
+      .map(h => {
+        const inst = invDefs.find(x => x.id === h.instId);
+        const name = (inst && inst.name) || h.name || h.instId || 'Pelaburan';
+        const unitPrice = this.getTrustInvestmentUnitPrice(s, h);
+        const currentVal = Math.round(h.units * unitPrice);
+        const costBasis = Math.round(Number(h.totalCost) || 0);
+        const pnl = currentVal - costBasis;
+        const pnlPct = costBasis > 0 ? Number(((pnl / costBasis) * 100).toFixed(1)) : 0;
+        const divRate = Number(inst && (inst.divYield || inst.dividendYield)) || 0;
+        const estDividend = Math.round(currentVal * divRate);
+        return {
+          name,
+          currentVal,
+          pnl,
+          pnlPct,
+          estDividend,
+          value: fmt(currentVal),
+          profitLoss: fmtSigned(pnl),
+          annualDividend: fmt(estDividend)
+        };
+      });
+
+    const weakInvestments = [...invItems]
+      .sort((a, b) => (a.pnlPct - b.pnlPct) || (a.pnl - b.pnl))
+      .slice(0, 3)
+      .map(({ name, value, profitLoss, annualDividend }) => ({
+        name, value, profitLoss, annualDividend
+      }));
+
+    const topInvestments = [...invItems]
+      .sort((a, b) => ((b.pnl + b.estDividend) - (a.pnl + a.estDividend)) || (b.currentVal - a.currentVal))
+      .slice(0, 3)
+      .map(({ name, value, profitLoss, annualDividend }) => ({
+        name, value, profitLoss, annualDividend
+      }));
+
+    const assetItems = (Array.isArray(ft.assets) ? ft.assets : [])
+      .filter(a => a && typeof a === 'object')
+      .map(a => {
+        const val = Math.max(0, Math.round(Number(a.value) || 0));
+        const upkeep = Math.max(0, Math.round(Number(a.upkeep) || 0));
+        const cat = a.trustAssetType || 'aset';
+        let income = 0;
+        if (cat === 'property') {
+          income = Math.max(0, Math.round(Number(a.rentalIncome || a.rent) || (a.isRented ? val * 0.04 : 0)));
+        } else if (cat === 'collectible' && a.isDisplayed) {
+          income = Math.round(val * 0.015);
+        }
+        const netYearly = income - upkeep;
+        return {
+          name: a.name || a.title || 'Aset Yayasan',
+          category: cat === 'property' ? 'Hartanah' : cat === 'vehicle' ? 'Kenderaan' : cat === 'collectible' ? 'Koleksi' : 'Aset',
+          valueNum: val,
+          netYearly,
+          value: fmt(val),
+          netAnnualCashflow: fmtSigned(netYearly)
+        };
+      });
+
+    const weakAssets = [...assetItems]
+      .sort((a, b) => (a.netYearly - b.netYearly) || ((a.netYearly / Math.max(1, a.valueNum)) - (b.netYearly / Math.max(1, b.valueNum))))
+      .slice(0, 3)
+      .map(({ name, category, value, netAnnualCashflow }) => ({
+        name, category, value, netAnnualCashflow
+      }));
+
+    const topAssets = [...assetItems]
+      .sort((a, b) => (b.netYearly - a.netYearly) || (b.valueNum - a.valueNum))
+      .slice(0, 3)
+      .map(({ name, category, value, netAnnualCashflow }) => ({
+        name, category, value, netAnnualCashflow
+      }));
+
+    const balance = Math.max(0, Math.round(ft.balance || 0));
+    const idleCashPct = currentNetWorth > 0 ? Number(((balance / currentNetWorth) * 100).toFixed(1)) : 0;
+    const bufferInfo = this.getTrustCashBuffer(s, ft);
+    const bufferLocal = Math.max(0, Math.round(bufferInfo.bufferLocal || 0));
+    const spendableLocal = Math.max(0, Math.round(balance - bufferLocal));
+    const domC = this.getTrustDomicileCountry(s);
+    const rates = this.getTrustCountryRates(domC);
+
+    return {
+      idleCashPct,
+      spendableCash: fmt(spendableLocal),
+      bufferCash: fmt(bufferLocal),
+      spendableCashNum: spendableLocal,
+      weakInvestments,
+      topInvestments,
+      weakAssets,
+      topAssets,
+      isTaxHaven: Boolean(rates.isTaxHaven),
+      domicileName: domC ? domC.name : ft.domicileCountry
+    };
+  },
+
   _buildFallbackFundReport(payload) {
     const dir = payload.profitLossDirection;
     const nada = dir === 'untung' && payload.flaggedRisks.length <= 1
@@ -790,23 +928,73 @@ window.LegalInheritanceEngine = {
       : dir === 'rugi'
         ? `Semakan Semula Risiko & Pemulihan Tahun ${payload.year}`
         : `Kestabilan Aset Yayasan Tahun ${payload.year}`;
+
+    const topInv = (payload.topInvestments || [])[0];
+    const weakInv = (payload.weakInvestments || [])[0];
+    const topAsset = (payload.topAssets || [])[0];
+    const weakAsset = (payload.weakAssets || [])[0];
+
     const untungRugi = dir === 'untung'
-      ? `Nilai bersih Yayasan mencatatkan pertumbuhan bersih ${payload.profitLossFormatted} kepada ${payload.netWorthFormatted} dengan baki tunai cair ${payload.cashBalanceFormatted}.`
+      ? `Nilai bersih Yayasan naik ${payload.profitLossFormatted} kepada ${payload.netWorthFormatted}${topInv ? `, dipacu oleh ${topInv.name} (${topInv.profitLoss})` : ''}. Tunai melahu berada pada ${payload.idleCashPct || 0}% (${payload.cashBalanceFormatted}).`
       : dir === 'rugi'
-        ? `Yayasan merekodkan penyusutan bersih ${payload.profitLossFormatted} (nilai semasa ${payload.netWorthFormatted}); kawalan aliran tunai amat disarankan.`
-        : `Nilai bersih Yayasan kekal stabil pada ${payload.netWorthFormatted} dengan kecairan semasa ${payload.cashBalanceFormatted}.`;
+        ? `Nilai bersih Yayasan susut ${payload.profitLossFormatted} kepada ${payload.netWorthFormatted}${weakInv ? `, ditekan oleh ${weakInv.name} (${weakInv.profitLoss})` : ''}. Tunai melahu semasa ialah ${payload.idleCashPct || 0}% (${payload.cashBalanceFormatted}).`
+        : `Nilai bersih Yayasan kekal stabil pada ${payload.netWorthFormatted} dengan tunai melahu ${payload.idleCashPct || 0}% (${payload.cashBalanceFormatted}).`;
+
     const asetBerisiko = payload.flaggedRisks.length > 0
       ? payload.flaggedRisks.join(' • ')
       : 'Tiada risiko kritikal dikesan pada struktur aset dan kecairan Yayasan tahun ini.';
+
+    const sellParts = [];
+    if (weakInv) {
+      sellParts.push(String(weakInv.profitLoss || '').startsWith('-')
+        ? `Jual ${weakInv.name} (${weakInv.profitLoss}) untuk hentikan kerugian modal`
+        : `Pertimbangkan kurangkan atau ambil untung separa pada ${weakInv.name} (${weakInv.profitLoss}) kerana pulangan paling perlahan`);
+    }
+    if (weakAsset && String(weakAsset.netAnnualCashflow || '').startsWith('-')) {
+      sellParts.push(`Singkirkan ${weakAsset.name} (${weakAsset.category}, bersih ${weakAsset.netAnnualCashflow}/thn) yang mengeringkan tunai Yayasan`);
+    }
+    const cadanganJual = sellParts.length > 0
+      ? `${sellParts.join('; ')}.`
+      : 'Tiada aset atau pelaburan kritikal yang rugi; kekalkan pegangan sedia ada buat masa ini.';
+
+    const keepParts = [];
+    if (topInv) keepParts.push(`Kekalkan ${topInv.name} (${topInv.value}, dividen ${topInv.annualDividend}/thn) sebagai teras pelaburan`);
+    if (topAsset) keepParts.push(`Pertahankan ${topAsset.name} (${topAsset.category}, bersih ${topAsset.netAnnualCashflow}/thn)`);
+    if ((payload.idleCashPct || 0) >= 20 && payload.spendableCash) {
+      keepParts.push(`Laburkan sebahagian baki boleh guna (${payload.spendableCash}) ke hartanah sewaan atau koleksi melalui belian terus Yayasan`);
+    }
+    const cadanganSimpan = keepParts.length > 0
+      ? `${keepParts.join('. ')}.`
+      : `Kekalkan rizab penampan tunai (${payload.bufferCash || payload.cashBalanceFormatted}) sementara menunggu peluang belian aset Yayasan.`;
+
+    const actionSteps = [];
+    if ((payload.auditHeat || 0) >= 0.5) {
+      actionSteps.push(`Audit Heat kini ${payload.auditHeat} — pindahkan domisil Yayasan ke negara patuh cukai rendah atau pastikan rizab penampan ${payload.bufferCash || payload.cashBalanceFormatted} sedia untuk persediaan audit`);
+    }
+    if (payload.unpaidFees > 0) {
+      actionSteps.push('Jelaskan tunggakan yuran Yayasan segera supaya status Yayasan tidak digantung');
+    }
+    if ((payload.idleCashPct || 0) >= 25 && payload.spendableCash) {
+      actionSteps.push(`Gunakan baki boleh guna ${payload.spendableCash} di Tab Aset (pilihan Tunai Yayasan) untuk mengurangkan tunai melahu`);
+    }
+    if (actionSteps.length === 0) {
+      actionSteps.push(`Kekalkan pematuhan domisil di ${payload.domicileCountry} dan pastikan tunai cair melebihi penampan ${payload.bufferCash || payload.cashBalanceFormatted}`);
+    }
+    const tindakanSegera = actionSteps.slice(0, 3).map((st, idx) => `${idx + 1}. ${st}.`).join(' ');
+
     const pelanJangkaPanjang = payload.flaggedRisks.length > 0
-      ? `Utamakan penstabilan tunai cair di ${payload.domicileCountry} dan seimbangkan semula pegangan aset berisiko untuk melindungi legasi generasi akan datang.`
-      : `Teruskan kepelbagaian aset antara pelaburan dan hartanah sambil mengekalkan rizab tunai mencukupi di ${payload.domicileCountry}.`;
+      ? `Utamakan kawalan risiko di ${payload.domicileCountry}, kekalkan baki penampan ${payload.bufferCash || payload.cashBalanceFormatted}, dan alihkan modal secara berperingkat ke aset penjana tunai.`
+      : `Teruskan pengembangan aset teras${topInv ? ` seperti ${topInv.name}` : ''}${topAsset ? ` dan ${topAsset.name}` : ''} sambil mengekalkan disiplin penampan tunai Yayasan di ${payload.domicileCountry}.`;
+
     return {
       year: payload.year,
       tajuk,
       nadaPasaran: nada,
       untungRugi,
       asetBerisiko,
+      cadanganJual,
+      cadanganSimpan,
+      tindakanSegera,
       pelanJangkaPanjang,
       profitLossFormatted: payload.profitLossFormatted,
       profitLossDirection: dir
@@ -853,9 +1041,11 @@ window.LegalInheritanceEngine = {
     if ((ft.unpaidFees || 0) > 0) {
       flaggedRisks.push(`Terdapat tunggakan yuran Yayasan sebanyak ${fmt(ft.unpaidFees)}.`);
     }
-    if ((ft.auditHeat || 0) >= 2) {
-      flaggedRisks.push('Tahap perhatian audit pihak berkuasa sedang meningkat.');
+    if ((ft.auditHeat || 0) >= 0.5) {
+      flaggedRisks.push(`Tahap perhatian audit pihak berkuasa sedang meningkat (Audit Heat: ${Number(ft.auditHeat || 0)}).`);
     }
+
+    const summary = this.buildFundReportPortfolioSummary(s, ft);
 
     const payload = {
       year: s.year || 2026,
@@ -864,6 +1054,9 @@ window.LegalInheritanceEngine = {
       profitLossFormatted,
       profitLossDirection: dir,
       cashBalanceFormatted: fmt(ft.balance || 0),
+      idleCashPct: summary.idleCashPct,
+      spendableCash: summary.spendableCash,
+      bufferCash: summary.bufferCash,
       unpaidFees: Math.max(0, Math.round(ft.unpaidFees || 0)),
       auditHeat: Number(ft.auditHeat) || 0,
       contractYearsLeft: Number(ft.fundManager.yearsLeft) || 0,
@@ -874,6 +1067,10 @@ window.LegalInheritanceEngine = {
         kenderaanCount: vehCount,
         pusakaDipamerkanCount: dispColCount
       },
+      weakInvestments: summary.weakInvestments,
+      topInvestments: summary.topInvestments,
+      weakAssets: summary.weakAssets,
+      topAssets: summary.topAssets,
       flaggedRisks,
       cashFlowSummary: this.getTrustCashFlowSummary(s)
     };
@@ -899,9 +1096,12 @@ window.LegalInheritanceEngine = {
               year: payload.year,
               tajuk: String(data.tajuk || fallbackReport.tajuk).slice(0, 120),
               nadaPasaran: ['Optimis', 'Berhati-hati', 'Defensif'].includes(data.nadaPasaran) ? data.nadaPasaran : fallbackReport.nadaPasaran,
-              untungRugi: String(data.untungRugi).slice(0, 320),
-              asetBerisiko: String(data.asetBerisiko).slice(0, 320),
-              pelanJangkaPanjang: String(data.pelanJangkaPanjang).slice(0, 320),
+              untungRugi: String(data.untungRugi).slice(0, 360),
+              asetBerisiko: String(data.asetBerisiko).slice(0, 360),
+              cadanganJual: data.cadanganJual ? String(data.cadanganJual).slice(0, 360) : fallbackReport.cadanganJual,
+              cadanganSimpan: data.cadanganSimpan ? String(data.cadanganSimpan).slice(0, 360) : fallbackReport.cadanganSimpan,
+              tindakanSegera: data.tindakanSegera ? String(data.tindakanSegera).slice(0, 420) : fallbackReport.tindakanSegera,
+              pelanJangkaPanjang: String(data.pelanJangkaPanjang).slice(0, 360),
               profitLossFormatted,
               profitLossDirection: dir
             };
