@@ -440,11 +440,35 @@ Object.assign(window.Modals, {
                 const inst = LegalInheritanceEngine.getInvestmentById(h.instId);
                 const uPrice = LegalInheritanceEngine.getTrustInvestmentUnitPrice(s, h);
                 const curVal = Math.round(h.units * uPrice);
+                const costBasis = Math.max(0, Math.round(Number(h.totalCost) || 0));
+                const pl = curVal - costBasis;
+                const plPct = costBasis > 0 ? ((pl / costBasis) * 100) : 0;
+                const changePct = Number((s.assetMarket && s.assetMarket.invPrices && s.assetMarket.invPrices[h.instId] && s.assetMarket.invPrices[h.instId].changePct) ?? 0);
+                let changeBadge = '';
+                if (h.instId === 'inv_fd_bank') {
+                  changeBadge = `<span class="cat-badge" style="background:#f1f5f9;color:#475569;font-size:10px;">🔒 Modal Tetap</span>`;
+                } else if (changePct > 0) {
+                  changeBadge = `<span class="cat-badge" style="background:#dcfce7;color:#166534;font-size:10px;">▲ +${changePct.toFixed(1)}%/thn</span>`;
+                } else if (changePct < 0) {
+                  changeBadge = `<span class="cat-badge" style="background:#fee2e2;color:#991b1b;font-size:10px;">▼ ${changePct.toFixed(1)}%/thn</span>`;
+                } else {
+                  changeBadge = `<span class="cat-badge" style="background:#f1f5f9;color:#64748b;font-size:10px;">▬ 0.0%/thn</span>`;
+                }
+                const plColor = pl > 0 ? '#16a34a' : pl < 0 ? '#dc2626' : '#64748b';
+                const plSign = pl > 0 ? '+' : pl < 0 ? '-' : '';
+                const plPctSign = plPct > 0 ? '+' : '';
                 return `
                   <div class="migration-card" style="padding:8px 10px;margin-bottom:8px;">
-                    <div class="mig-head">
-                      <div class="mig-title">${inst ? inst.icon : '📈'} ${Utils.escapeHtml(inst ? inst.name : h.instId)}</div>
+                    <div class="mig-head" style="flex-wrap:wrap;gap:4px;">
+                      <div class="mig-title" style="display:flex;align-items:center;flex-wrap:wrap;gap:5px;">
+                        <span>${inst ? inst.icon : '📈'} ${Utils.escapeHtml(inst ? inst.name : h.instId)}</span>
+                        ${changeBadge}
+                      </div>
                       <strong>${fmt(curVal)}</strong>
+                    </div>
+                    <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px 10px;font-size:11px;color:#475569;margin-top:4px;">
+                      <span>Modal Asal: <strong>${fmt(costBasis)}</strong></span>
+                      <span>Untung/Rugi: <strong style="color:${plColor};">${plSign}${fmt(Math.abs(pl))} (${plPctSign}${plPct.toFixed(1)}%)</strong></span>
                     </div>
                     <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:6px;">
                       <button type="button" class="btn-sm secondary btn-trust-sell-inv" data-inst="${h.instId}" data-frac="0.25" style="flex:1;">Jual 25%</button>
