@@ -1257,6 +1257,82 @@ window.LegalInheritanceEngine = {
     return { ok: true, msg: `Yayasan berjaya melabur ${Utils.formatMoney(baseCost, s.countryId)} dalam ${inst.name}!` };
   },
 
+  getTrustPropertyUpgradeInfo(s, ft, assetIndex) {
+    const labels = ['Asas', 'Moden', 'Mewah', 'Mercu Tanda'];
+    const trust = ft || (s && s.familyTrust);
+    if (!s || !trust || !Array.isArray(trust.assets)) return null;
+    const idx = typeof assetIndex === 'number'
+      ? assetIndex
+      : trust.assets.findIndex(x => x && x.uid === assetIndex);
+    const asset = idx >= 0 ? trust.assets[idx] : null;
+    if (!asset || asset.trustAssetType !== 'property') return null;
+
+    const level = Math.max(0, Math.min(3, Math.round(Number(asset.upgradeLevel) || 0)));
+    const maxLevel = 3;
+    const minCost = Math.max(1, Math.round(Utils.usdToLocal(5000, s.countryId || 'MY')));
+    const cost = Math.max(minCost, Math.round((Number(asset.value) || 0) * 0.15));
+    const upgradedThisYear = Number(asset.lastUpgradedYear) === Number(s.year);
+    const buf = this.getTrustCashBuffer(s, trust);
+    const affordable = !trust.lapsed && cost <= buf.spendableLocal;
+
+    return {
+      assetIndex: idx,
+      level,
+      maxLevel,
+      label: labels[level] || 'Asas',
+      nextLabel: level < maxLevel ? labels[level + 1] : null,
+      cost,
+      upgradedThisYear,
+      spendableLocal: buf.spendableLocal,
+      bufferLocal: buf.bufferLocal,
+      canUpgrade: Boolean(trust.active && !trust.lapsed && level < maxLevel && !upgradedThisYear && affordable)
+    };
+  },
+
+  upgradeTrustProperty(s, assetIndex) {
+    if (!s) return { ok: false, msg: 'Keadaan watak tidak sah.' };
+    this.ensureFamilyTrust(s);
+    const ft = s.familyTrust;
+    if (s.age < 18) return { ok: false, msg: 'Hanya dibuka untuk umur 18 tahun ke atas.' };
+    if (s.prison && s.prison.inPrison) return { ok: false, msg: 'Tindakan disekat semasa dalam tahanan.' };
+    if (!ft.active) return { ok: false, msg: 'Tabung Yayasan Keluarga tidak aktif.' };
+    if (ft.lapsed) return { ok: false, msg: 'Naik taraf hartanah disekat kerana Yayasan sedang digantung.' };
+
+    const info = this.getTrustPropertyUpgradeInfo(s, ft, assetIndex);
+    if (!info) return { ok: false, msg: 'Hartanah Yayasan tidak ditemui atau tidak layak dinaik taraf.' };
+    const asset = ft.assets[info.assetIndex];
+    if (info.level >= info.maxLevel) {
+      return { ok: false, msg: `${asset.name} telah mencapai tahap maksimum (${info.label}).` };
+    }
+    if (info.upgradedThisYear) {
+      return { ok: false, msg: `${asset.name} sudah dinaik taraf pada tahun ini. Cuba lagi tahun hadapan.` };
+    }
+    if (info.cost > info.spendableLocal) {
+      return {
+        ok: false,
+        msg: `Kos naik taraf (${Utils.formatMoney(info.cost, s.countryId)}) melebihi baki boleh guna Yayasan (${Utils.formatMoney(info.spendableLocal, s.countryId)}). Penampan keselamatan ${Utils.formatMoney(info.bufferLocal, s.countryId)} wajib dikekalkan.`
+      };
+    }
+
+    ft.balance = Math.round((ft.balance || 0) - info.cost);
+    this.logTrustCashFlow(s, -info.cost, `Naik Taraf Hartanah Yayasan: ${asset.name}`, 'aset');
+
+    asset.value = Math.max(100, Math.round((Number(asset.value) || 0) * 1.20));
+    if (typeof asset.rent === 'number' && asset.rent > 0) asset.rent = Math.round(asset.rent * 1.20);
+    if (typeof asset.rentalIncome === 'number' && asset.rentalIncome > 0) asset.rentalIncome = Math.round(asset.rentalIncome * 1.20);
+    asset.upgradeLevel = info.level + 1;
+    asset.lastUpgradedYear = s.year;
+    if (typeof asset.condition === 'number') asset.condition = 100;
+
+    const nextLabel = ['Asas', 'Moden', 'Mewah', 'Mercu Tanda'][asset.upgradeLevel] || 'Moden';
+    GameState.addJournalEntry(
+      `🔨 Hartanah Yayasan ${asset.name} dinaik taraf ke tahap ${nextLabel} (${Utils.formatMoney(info.cost, s.countryId)} daripada Tunai Yayasan). Nilai pasaran kini ${Utils.formatMoney(asset.value, s.countryId)}.`,
+      'milestone'
+    );
+    GameState.save();
+    return { ok: true, asset, msg: `${asset.name} berjaya dinaik taraf ke tahap ${nextLabel}!` };
+  },
+
   transferAssetToTrust(s, assetType, uid, proxyChannel = null, paymentSource = 'personal') {
     if (!s) return { ok: false, msg: 'Keadaan watak tidak sah.' };
     this.ensureFamilyTrust(s);
@@ -2420,6 +2496,13 @@ window.LegalInheritanceEngine = {
         continue;
       }
       if (a.trustAssetType !== 'property') continue;
+      const propShift = (s.assetMarket && s.assetMarket.trend && Array.isArray(s.assetMarket.trend.propShift))
+        ? s.assetMarket.trend.propShift
+        : [-0.01, 0.05];
+      const appr = (Number(propShift[0]) || -0.01) + Math.random() * ((Number(propShift[1]) || 0.05) - (Number(propShift[0]) || -0.01));
+      if (Number.isFinite(appr) && (a.value || 0) > 0) {
+        a.value = Math.max(100, Math.round(a.value * (1 + appr)));
+      }
       const wear = a.rented ? Utils.randInt(6, 12) : Utils.randInt(4, 9);
       a.condition = Utils.clamp((typeof a.condition === 'number' ? a.condition : 80) - wear, 0, 100);
       if (a.rented && a.condition <= 50) {

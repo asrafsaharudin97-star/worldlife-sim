@@ -382,18 +382,41 @@ Object.assign(window.Modals, {
                 const isCol = a.trustAssetType === 'collectible';
                 const cond = Utils.clamp(typeof a.condition === 'number' ? a.condition : 80, 0, 100);
                 const repairCost = isProp && window.AssetsEngine ? AssetsEngine.getPropertyRepairCost(s, a) : 0;
+                const upgInfo = (isProp && window.LegalInheritanceEngine && LegalInheritanceEngine.getTrustPropertyUpgradeInfo)
+                  ? LegalInheritanceEngine.getTrustPropertyUpgradeInfo(s, ft, a.uid)
+                  : null;
+                const upgBadge = upgInfo && upgInfo.level > 0
+                  ? `<span class="cat-badge" style="background:${upgInfo.level >= 3 ? '#fef3c7;color:#92400e;' : '#e0f2fe;color:#075985;'}">${upgInfo.level >= 3 ? '👑' : '✨'} ${Utils.escapeHtml(upgInfo.label)}</span>`
+                  : '';
                 const colFin = (isCol && window.AssetsEngine && AssetsEngine.getCollectibleDisplayFinances)
                   ? AssetsEngine.getCollectibleDisplayFinances(s, a)
                   : null;
+                const propTax = isProp ? Math.round((a.value || 0) * 0.005) : 0;
+                const propUpkeep = isProp ? Math.round(Number(a.upkeep) || 0) : 0;
+                const propTotalMaint = propUpkeep + propTax;
+                const propRent = (isProp && a.rented) ? Math.round((a.value || 0) * ((a.yieldPct || 5.5) / 100)) : 0;
+                const propNet = propRent - propTotalMaint;
+                const propBuyCost = (isProp && typeof a.purchasePrice === 'number' && a.purchasePrice > 0) ? Math.round(a.purchasePrice) : 0;
+                const propCapGain = propBuyCost > 0 ? Math.round((a.value || 0) - propBuyCost) : 0;
                 return `
                   <div class="migration-card" style="padding:8px 10px;margin-bottom:8px;">
-                    <div class="mig-head">
-                      <div class="mig-title">${a.icon || '🏛️'} ${Utils.escapeHtml(a.name)} ${isProp && a.rented ? '<span class="cat-badge synergy">Disewakan</span>' : ''}${isCol && a.isDisplayed ? '<span class="cat-badge synergy">🏛️ Dipamerkan</span>' : ''}</div>
+                    <div class="mig-head" style="flex-wrap:wrap;gap:4px;">
+                      <div class="mig-title">${a.icon || '🏛️'} ${Utils.escapeHtml(a.name)} ${upgBadge}${isProp && a.rented ? '<span class="cat-badge synergy">Disewakan</span>' : ''}${isCol && a.isDisplayed ? '<span class="cat-badge synergy">🏛️ Dipamerkan</span>' : ''}</div>
                       <strong>${fmt(a.value || 0)}</strong>
                     </div>
-                    <div style="font-size:11.5px;color:#475569;margin-bottom:6px;">
+                    <div style="font-size:11px;color:#475569;margin-bottom:6px;">
                       ${isProp
-                        ? `Hartanah Yayasan • Kondisi: <strong>${cond}%</strong>${cond <= 50 ? ' (Perlu baik pulih >50%)' : ''}`
+                        ? `
+                          <div style="display:flex;flex-wrap:wrap;gap:4px 10px;margin-bottom:4px;">
+                            <span>Sewa: <strong style="color:${propRent > 0 ? '#16a34a' : '#64748b'};">${propRent > 0 ? `+${fmt(propRent)}/thn` : `${fmt(0)} (Tiada Sewaan)`}</strong></span>
+                            <span>Penyelenggaraan: <strong style="color:#dc2626;">-${fmt(propTotalMaint)}/thn</strong></span>
+                            <span>Bersih: <strong style="color:${propNet >= 0 ? '#16a34a' : '#dc2626'};">${propNet >= 0 ? '+' : '-'}${fmt(Math.abs(propNet))}/thn</strong></span>
+                          </div>
+                          <div style="display:flex;flex-wrap:wrap;gap:4px 10px;font-size:10.5px;color:#64748b;">
+                            <span>Kondisi: <strong style="color:${cond <= 50 ? '#dc2626' : '#334155'};">${cond}%</strong>${cond <= 50 ? ' (Perlu baik pulih >50%)' : ''}</span>
+                            ${propBuyCost > 0 ? `<span>Harga Beli: <strong>${fmt(propBuyCost)}</strong> (<strong style="color:${propCapGain >= 0 ? '#16a34a' : '#dc2626'};">${propCapGain >= 0 ? '+' : '-'}${fmt(Math.abs(propCapGain))}</strong>)</span>` : ''}
+                          </div>
+                        `
                         : isCol
                           ? (() => {
                               const { cond: tc, color: tcColor, label: tcLabel } = AssetsEngine.getCollectibleConditionMeta(a);
@@ -406,6 +429,15 @@ Object.assign(window.Modals, {
                     <div style="display:flex;gap:5px;flex-wrap:wrap;">
                       ${isProp ? `<button type="button" class="btn-sm primary btn-trust-rent-prop" data-uid="${a.uid}" style="flex:1;">${a.rented ? 'Henti Sewa' : '🔑 Sewakan'}</button>` : ''}
                       ${isProp ? `<button type="button" class="btn-sm secondary btn-trust-repair-prop" data-uid="${a.uid}" style="flex:1;" ${cond >= 100 ? 'disabled' : ''}>🔧 Baik Pulih${cond < 100 ? ` (${fmt(repairCost)})` : ''}</button>` : ''}
+                      ${(isProp && upgInfo && !ft.lapsed) ? (
+                        upgInfo.level >= upgInfo.maxLevel
+                          ? `<span class="cat-badge" style="background:#fef3c7;color:#92400e;display:inline-flex;align-items:center;padding:4px 8px;">👑 Tahap Maksimum</span>`
+                          : upgInfo.upgradedThisYear
+                            ? `<button type="button" class="btn-sm secondary" style="flex:1;" disabled>Sudah Dinaik Taraf Tahun Ini</button>`
+                            : (upgInfo.cost > upgInfo.spendableLocal)
+                              ? `<button type="button" class="btn-sm secondary" style="flex:1;" disabled title="Baki boleh guna Yayasan tidak mencukupi">🔨 Naik Taraf — ${fmt(upgInfo.cost)} (Baki Kurang)</button>`
+                              : `<button type="button" class="btn-sm primary btn-trust-upgrade-prop" data-uid="${a.uid}" style="flex:1;">🔨 Naik Taraf — ${fmt(upgInfo.cost)}</button>`
+                      ) : ''}
                       ${isCol ? (() => {
                         const cCond = typeof a.condition === 'number' ? Utils.clamp(Math.round(a.condition), 0, 100) : 100;
                         const cMaint = (window.AssetsEngine && AssetsEngine.getCollectibleMaintainCost) ? AssetsEngine.getCollectibleMaintainCost(s, a) : Math.max(1, Utils.usdToLocal(100, s.countryId || 'MY'));
@@ -815,6 +847,15 @@ Object.assign(window.Modals, {
     document.querySelectorAll('.btn-trust-disp-col').forEach(btn => {
       btn.addEventListener('click', () => {
         const res = LegalInheritanceEngine.toggleDisplayTrustCollectible(s, btn.dataset.uid);
+        App.toast(res.msg, res.ok ? 'success' : 'error');
+        App.renderAll();
+        this.showWasiatModal(onBack);
+      });
+    });
+
+    document.querySelectorAll('.btn-trust-upgrade-prop').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const res = LegalInheritanceEngine.upgradeTrustProperty(s, btn.dataset.uid);
         App.toast(res.msg, res.ok ? 'success' : 'error');
         App.renderAll();
         this.showWasiatModal(onBack);
