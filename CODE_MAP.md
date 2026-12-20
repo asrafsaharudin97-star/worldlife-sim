@@ -29,7 +29,9 @@
 | `js/engine/karma_endings.js` | Karma, populariti, haba polis, stres & pengakhiran | `KarmaEndings` |
 | `js/engine/dynasty.js` | Reputasi dinasti & rekod merentas generasi | `Dynasty` |
 | `js/engine/character_status.js` | Gelaran kehormat & ringkasan status watak | `CharacterStatus` (`getDisplayNameWithTitles`) |
-| `js/services/ai_narrator.js` | Penjana naratif AI pilihan (fallback tempatan) | `AINarrator` |
+| `js/services/ai_narrator.js` | Penjana naratif AI pilihan (fallback tempatan), `TIMEOUT_MS` dialog 6.5s | `AINarrator` |
+| `worker/worldlife-ai.js` | Cloudflare Worker AI OpenRouter (CORS whitelist ketat, `AI_MODEL` + `AI_FALLBACK_MODELS`, fallback tanpa `response_format` bila HTTP 400) | Mod `dialogue`, `scholarship_iv`, `obituary`, `breaking_news`, `family_letter`, `court_verdict`, `executive_iv`, `investigation_clue` |
+| `worker/worldlife-fund-report.js` | Cloudflare Worker Laporan Tahunan Pengurus Dana Yayasan (CORS whitelist ketat, `temperature: 0.55`, `max_tokens: 1100`, validasi ketat 8 medan wajib, larangan nama kunci JSON teknikal) | `buildFundReportMessages`, `validateFundReport`, medan `tajuk`, `nadaPasaran`, `untungRugi`, `asetBerisiko`, `cadanganJual`, `cadanganSimpan`, `tindakanSegera`, `pelanJangkaPanjang` |
 | `src/services/firebase.js` | Auth Google & Cloud Sync Slot ke Firestore | `FirebaseService` |
 | `js/data/*.js` | Bank data statik (negara, peristiwa, drama, aktiviti, aset, kerjaya, pendidikan, sosial, petikan) | `COUNTRIES`, `GAME_EVENTS`, `LIFE_EVENTS`, `RelationshipDramaData`, `ActivitiesData`, `ActivitiesDeck`, `AssetsData`, `CareersData`, `EducationData`, `SocialMedia`, `Quotes` |
 | `js/ui/app.js` | Kitaran hidup UI, `renderAll()`, pengikatan HUD & butang utama | `App` (`bindEvents`, `renderAll`, `toast`) |
@@ -87,7 +89,7 @@
 - **Simpanan, Slot & Backend:**
   - Tempatan: `SafeStorage` (`js/engine/storage.js`) + `GameState` (`js/engine/state.js`).
   - Cloud: `FirebaseService` (`src/services/firebase.js`).
-  - Worker / AI: `AINarrator` (`js/services/ai_narrator.js`) dan `FUND_REPORT_WORKER_URL` (`js/engine/legalInheritanceEngine.js:1`).
+  - Worker / AI: `AINarrator` (`js/services/ai_narrator.js`) dan `FUND_REPORT_WORKER_URL` (`js/engine/legalInheritanceEngine.js:1`). Sumber Worker berada dalam `worker/worldlife-ai.js` dan `worker/worldlife-fund-report.js`.
 
 ---
 
