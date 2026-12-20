@@ -1,8 +1,8 @@
 /* ==========================================================================
-   WorldLife — Cloudflare Worker: AI Naratif & Modal (OpenRouter)
+   WorldLife — Cloudflare Worker: AI Naratif & Modal (Sandbase.ai → OpenRouter)
    - CORS whitelist ketat (tiada wildcard "*")
-   - Model utama AI_MODEL + fallback AI_FALLBACK_MODELS (loop fallback)
-   - Fallback tanpa response_format jika model pulangkan HTTP 400
+   - Sandbase.ai (primary) → OpenRouter (fallback) free routing
+   - Fallback tanpa response_format jika provider pulangkan HTTP 400
    - Mod: dialogue, scholarship_iv, obituary, breaking_news,
           family_letter, court_verdict, executive_iv, investigation_clue
    ========================================================================== */
@@ -16,12 +16,8 @@ const ALLOWED_ORIGINS = [
   'http://localhost:5173'
 ];
 const OPENROUTER_ENDPOINT = 'https://openrouter.ai/api/v1/chat/completions';
-const DEFAULT_PRIMARY_MODEL = 'openai/gpt-4o-mini';
-const DEFAULT_FALLBACK_MODELS = [
-  'google/gemini-2.0-flash-001',
-  'meta-llama/llama-3.3-70b-instruct',
-  'mistralai/mistral-small-24b-instruct-2501'
-];
+const SANDBASE_DEFAULT_URL = 'https://api.sandbase.ai/v1/chat/completions';
+const DEFAULT_FALLBACK_MODEL = 'openrouter/free';
 const MAX_BODY_CHARS = 128 * 1024;
 const MODEL_TIMEOUT_MS = 12000;
 function corsHeaders(origin) {
@@ -61,6 +57,7 @@ function clampNumber(value, min, max, fallback) {
 function parseJsonLoose(rawText) {
   const cleaned = String(rawText || '')
     .trim()
+    .replace(/^[\s\S]*?<\/think>\s*/i, '')
     .replace(/^```(?:json)?\s*/i, '')
     .replace(/\s*```$/i, '')
     .trim();
@@ -91,12 +88,6 @@ function parseModelList(value) {
   }
   return str.split(/[,\n;]+/).map(v => v.trim()).filter(Boolean);
 }
-function resolveModels(env) {
-  const primary = String(env.AI_MODEL || '').trim() || DEFAULT_PRIMARY_MODEL;
-  const configured = parseModelList(env.AI_FALLBACK_MODELS);
-  const fallbacks = configured.length > 0 ? configured : DEFAULT_FALLBACK_MODELS;
-  return [...new Set([primary, ...fallbacks])];
-}
 function extractErrorMessage(res) {
   const data = res && res.data;
   if (data && data.error) {
@@ -115,17 +106,16 @@ function extractContent(data) {
   }
   return '';
 }
-async function fetchOpenRouter(apiKey, model, body, timeoutMs) {
+async function fetchProvider(endpoint, apiKey, model, body, timeoutMs, extraHeaders = {}) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const resp = await fetch(OPENROUTER_ENDPOINT, {
+    const resp = await fetch(endpoint, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${apiKey}`,
-        'HTTP-Referer': 'https://asrafsaharudin97-star.github.io/',
-        'X-Title': 'WorldLife Simulator'
+        ...extraHeaders
       },
       body: JSON.stringify({ ...body, model, stream: false }),
       signal: controller.signal
@@ -140,48 +130,84 @@ async function fetchOpenRouter(apiKey, model, body, timeoutMs) {
     clearTimeout(timer);
   }
 }
-async function generateValidatedJson(env, apiKey, options) {
+async function callAiJson(env, options) {
   const { messages, temperature, maxTokens, topP, validate, timeoutMs = MODEL_TIMEOUT_MS } = options;
-  const models = resolveModels(env);
+  const maxTokensSafe = Math.max(maxTokens, 900);
   const failures = [];
-  for (const model of models) {
-    let useJsonFormat = true;
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const body = { messages, temperature, max_tokens: maxTokens };
-      if (typeof topP === 'number') body.top_p = topP;
-      if (useJsonFormat) body.response_format = { type: 'json_object' };
-      const res = await fetchOpenRouter(apiKey, model, body, timeoutMs);
-      if (!res.ok) {
-        const detail = extractErrorMessage(res) || res.error || '';
-        if (res.status === 401 || res.status === 403) {
-          return { data: null, status: res.status, error: 'Pengesahan OpenRouter gagal.', failures };
-        }
-        if (res.status === 400 && useJsonFormat) {
-          useJsonFormat = false;
-          failures.push(`${model}: HTTP 400 (response_format tidak disokong, cuba semula tanpanya)`);
-          continue;
-        }
-        failures.push(`${model}: HTTP ${res.status}${detail ? ` (${detail})` : ''}`);
-        break;
-      }
-      const content = extractContent(res.data);
-      if (!content) {
-        failures.push(`${model}: respons kandungan kosong`);
-        break;
-      }
-      const parsed = parseJsonLoose(content);
-      if (!parsed) {
-        failures.push(`${model}: JSON tidak dapat dihurai`);
-        break;
-      }
-      let normalized = null;
-      try { normalized = validate ? validate(parsed) : parsed; } catch (_) { normalized = null; }
-      if (normalized) return { data: normalized, model, status: 200, failures };
-      failures.push(`${model}: gagal pengesahan struktur`);
-      break;
+  const sandbaseKey = String(env.SANDBASE_API_KEY || '').trim();
+  const openrouterKey = String(env.OPENROUTER_API_KEY || '').trim();
+  const providers = [];
+  if (sandbaseKey) {
+    const sandbaseUrl = String(env.SANDBASE_BASE_URL || '').trim() || SANDBASE_DEFAULT_URL;
+    const sandbaseModel = String(env.SANDBASE_MODEL || '').trim();
+    if (sandbaseModel) {
+      providers.push({
+        name: 'Sandbase.ai',
+        endpoint: sandbaseUrl,
+        apiKey: sandbaseKey,
+        models: [sandbaseModel],
+        extraHeaders: {}
+      });
     }
   }
-  return { data: null, status: 0, error: 'Semua model AI gagal memberi respons yang sah.', failures };
+  if (openrouterKey) {
+    const primaryModel = String(env.AI_MODEL || '').trim() || DEFAULT_FALLBACK_MODEL;
+    const configuredFallbacks = parseModelList(env.AI_FALLBACK_MODELS);
+    const allModels = [primaryModel, ...configuredFallbacks];
+    providers.push({
+      name: 'OpenRouter',
+      endpoint: OPENROUTER_ENDPOINT,
+      apiKey: openrouterKey,
+      models: [...new Set(allModels)],
+      extraHeaders: {
+        'HTTP-Referer': 'https://asrafsaharudin97-star.github.io/',
+        'X-Title': 'WorldLife Simulator'
+      }
+    });
+  }
+  if (providers.length === 0) {
+    return { data: null, status: 0, error: 'Tiada kunci API AI (Sandbase.ai atau OpenRouter) disediakan.', failures };
+  }
+  for (const provider of providers) {
+    for (const model of provider.models) {
+      let useJsonFormat = true;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const body = { messages, temperature, max_tokens: maxTokensSafe };
+        if (typeof topP === 'number') body.top_p = topP;
+        if (useJsonFormat) body.response_format = { type: 'json_object' };
+        const res = await fetchProvider(provider.endpoint, provider.apiKey, model, body, timeoutMs, provider.extraHeaders);
+        if (!res.ok) {
+          const detail = extractErrorMessage(res) || res.error || '';
+          if (res.status === 401 || res.status === 403) {
+            return { data: null, status: res.status, error: `Pengesahan ${provider.name} gagal.`, failures };
+          }
+          if (res.status === 400 && useJsonFormat) {
+            useJsonFormat = false;
+            failures.push(`${provider.name}/${model}: HTTP 400 (response_format tidak disokong, cuba semula tanpanya)`);
+            continue;
+          }
+          failures.push(`${provider.name}/${model}: HTTP ${res.status}${detail ? ` (${detail})` : ''}`);
+          break;
+        }
+        const content = extractContent(res.data);
+        if (!content) {
+          failures.push(`${provider.name}/${model}: respons kandungan kosong`);
+          break;
+        }
+        const parsed = parseJsonLoose(content);
+        if (!parsed) {
+          failures.push(`${provider.name}/${model}: JSON tidak dapat dihurai`);
+          break;
+        }
+        let normalized = null;
+        try { normalized = validate ? validate(parsed) : parsed; } catch (_) { normalized = null; }
+        if (normalized) return { data: normalized, model: `${provider.name}/${model}`, status: 200, failures };
+        failures.push(`${provider.name}/${model}: gagal pengesahan struktur`);
+        break;
+      }
+    }
+  }
+  return { data: null, status: 0, error: 'Semua provider AI gagal memberi respons yang sah.', failures };
 }
 /* -------------------- Pengesah & pembina mod -------------------- */
 function normalizeJawapanBetul(value) {
@@ -542,7 +568,7 @@ async function handleRequest(request, env) {
     return new Response(null, { status: 204, headers: corsHeaders(origin) });
   }
   if (request.method === 'GET') {
-    return jsonResponse({ ok: true, service: 'worldlife-ai', models: resolveModels(env) }, 200, origin);
+    return jsonResponse({ ok: true, service: 'worldlife-ai', providers: { sandbase: !!String(env.SANDBASE_API_KEY || '').trim(), openrouter: !!String(env.OPENROUTER_API_KEY || '').trim() } }, 200, origin);
   }
   if (request.method !== 'POST') {
     return jsonResponse({ error: 'Kaedah tidak dibenarkan. Guna POST.' }, 405, origin);
@@ -563,12 +589,13 @@ async function handleRequest(request, env) {
   if (!builder) {
     return jsonResponse({ error: `Mod tidak disokong: ${mode}` }, 400, origin);
   }
-  const apiKey = String(env.OPENROUTER_API_KEY || '').trim();
-  if (!apiKey) {
-    return jsonResponse({ error: 'OPENROUTER_API_KEY belum ditetapkan pada Worker.' }, 500, origin);
+  const sandbaseKey = String(env.SANDBASE_API_KEY || '').trim();
+  const openrouterKey = String(env.OPENROUTER_API_KEY || '').trim();
+  if (!sandbaseKey && !openrouterKey) {
+    return jsonResponse({ error: 'Tiada kunci API AI (Sandbase.ai atau OpenRouter) disediakan.' }, 500, origin);
   }
   const options = builder(payload);
-  const result = await generateValidatedJson(env, apiKey, options);
+  const result = await callAiJson(env, options);
   if (!result.data) {
     console.warn('[worldlife-ai] gagal:', mode, result.error, result.failures);
     return jsonResponse({ error: result.error || 'Permintaan AI gagal.' }, 502, origin);

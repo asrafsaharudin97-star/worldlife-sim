@@ -16,13 +16,8 @@ const ALLOWED_ORIGINS = [
   'http://localhost:5173'
 ];
 
+const SANDBASE_ENDPOINT = 'https://api.sandbase.ai/v1/chat/completions';
 const OPENROUTER_ENDPOINT = 'https://openrouter.ai/api/v1/chat/completions';
-const DEFAULT_PRIMARY_MODEL = 'openai/gpt-4o-mini';
-const DEFAULT_FALLBACK_MODELS = [
-  'google/gemini-2.0-flash-001',
-  'meta-llama/llama-3.3-70b-instruct',
-  'mistralai/mistral-small-24b-instruct-2501'
-];
 const MAX_BODY_CHARS = 128 * 1024;
 const MODEL_TIMEOUT_MS = 12000;
 
@@ -59,22 +54,6 @@ function cleanList(value, maxItems = 10, maxLen = 160) {
   return value.map(item => cleanText(item, maxLen)).filter(Boolean).slice(0, maxItems);
 }
 
-function parseJsonLoose(rawText) {
-  const cleaned = String(rawText || '')
-    .trim()
-    .replace(/^```(?:json)?\s*/i, '')
-    .replace(/\s*```$/i, '')
-    .trim();
-  if (!cleaned) return null;
-  try { return JSON.parse(cleaned); } catch (_) {}
-  const firstObj = cleaned.indexOf('{');
-  const lastObj = cleaned.lastIndexOf('}');
-  if (firstObj !== -1 && lastObj > firstObj) {
-    try { return JSON.parse(cleaned.slice(firstObj, lastObj + 1)); } catch (_) {}
-  }
-  return null;
-}
-
 function parseModelList(value) {
   if (!value) return [];
   if (Array.isArray(value)) return value.map(v => String(v || '').trim()).filter(Boolean);
@@ -89,11 +68,31 @@ function parseModelList(value) {
   return str.split(/[,\n;]+/).map(v => v.trim()).filter(Boolean);
 }
 
-function resolveModels(env) {
-  const primary = String(env.AI_MODEL || '').trim() || DEFAULT_PRIMARY_MODEL;
-  const configured = parseModelList(env.AI_FALLBACK_MODELS);
-  const fallbacks = configured.length > 0 ? configured : DEFAULT_FALLBACK_MODELS;
-  return [...new Set([primary, ...fallbacks])];
+function resolveProviders(env) {
+  const sandbaseModels = parseModelList(env.SANDBASE_MODEL);
+  const openRouterModels = [
+    ...parseModelList(env.AI_MODEL || 'openrouter/free'),
+    ...parseModelList(env.AI_FALLBACK_MODELS)
+  ];
+  return [
+    {
+      name: 'Sandbase.ai',
+      url: String(env.SANDBASE_BASE_URL || '').trim() || SANDBASE_ENDPOINT,
+      apiKey: String(env.SANDBASE_API_KEY || '').trim(),
+      models: [...new Set(sandbaseModels.length ? sandbaseModels : ['gpt-4o-mini'])],
+      extraHeaders: {}
+    },
+    {
+      name: 'OpenRouter',
+      url: OPENROUTER_ENDPOINT,
+      apiKey: String(env.OPENROUTER_API_KEY || '').trim(),
+      models: [...new Set(openRouterModels.length ? openRouterModels : ['openrouter/free'])],
+      extraHeaders: {
+        'HTTP-Referer': 'https://asrafsaharudin97-star.github.io/',
+        'X-Title': 'WorldLife Fund Report'
+      }
+    }
+  ];
 }
 
 function extractErrorMessage(res) {
@@ -116,81 +115,105 @@ function extractContent(data) {
   return '';
 }
 
-async function fetchOpenRouter(apiKey, model, body, timeoutMs) {
+async function callOpenAICompatible({
+  url,
+  apiKey,
+  model,
+  extraHeaders,
+  systemInstruction,
+  userPrompt
+}) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const timer = setTimeout(() => controller.abort(), MODEL_TIMEOUT_MS);
   try {
-    const resp = await fetch(OPENROUTER_ENDPOINT, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${apiKey}`,
-        'HTTP-Referer': 'https://asrafsaharudin97-star.github.io/',
-        'X-Title': 'WorldLife Fund Report'
-      },
-      body: JSON.stringify({ ...body, model, stream: false }),
-      signal: controller.signal
-    });
-    const text = await resp.text();
-    let data = null;
-    try { data = text ? JSON.parse(text) : null; } catch (_) {}
-    return { ok: resp.ok, status: resp.status, data, text };
+    let useJsonFormat = true;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const body = {
+        model,
+        messages: [
+          { role: 'system', content: systemInstruction },
+          { role: 'user', content: userPrompt }
+        ],
+        temperature: 0.55,
+        max_tokens: 1100,
+        stream: false
+      };
+      if (useJsonFormat) body.response_format = { type: 'json_object' };
+
+      const resp = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${apiKey}`,
+          ...extraHeaders
+        },
+        body: JSON.stringify(body),
+        signal: controller.signal
+      });
+      const text = await resp.text();
+      let data = null;
+      try { data = text ? JSON.parse(text) : null; } catch (_) {}
+
+      if (resp.status === 400 && useJsonFormat) {
+        useJsonFormat = false;
+        continue;
+      }
+      if (!resp.ok) {
+        return {
+          data: null,
+          error: `HTTP ${resp.status}${extractErrorMessage({ data, text }) ? ` (${extractErrorMessage({ data, text })})` : ''}`
+        };
+      }
+
+      const content = extractContent(data);
+      if (!content) return { data: null, error: 'Respons kandungan kosong' };
+      const cleaned = content
+        .replace(/<think>[\s\S]*?<\/think>/gi, '')
+        .replace(/```(?:json)?\s*/gi, '')
+        .replace(/```/g, '')
+        .trim();
+      try {
+        return { data: JSON.parse(cleaned) };
+      } catch (_) {
+        return { data: null, error: 'JSON tidak sah dalam respons model' };
+      }
+    }
+    return { data: null, error: 'HTTP 400 selepas cubaan tanpa response_format' };
   } catch (err) {
-    return { ok: false, status: 0, data: null, text: '', error: String((err && err.message) || err) };
+    return { data: null, error: String((err && err.message) || err) };
   } finally {
     clearTimeout(timer);
   }
 }
 
-async function generateValidatedJson(env, apiKey, options) {
-  const { messages, temperature, maxTokens, validate, timeoutMs = MODEL_TIMEOUT_MS } = options;
-  const models = resolveModels(env);
-  const failures = [];
+async function generateValidatedJson(env, options) {
+  const { messages, validate } = options;
+  const providers = resolveProviders(env).filter(provider => provider.apiKey);
+  let lastError = 'Tiada provider tersedia';
 
-  for (const model of models) {
-    let useJsonFormat = true;
-
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const body = { messages, temperature, max_tokens: maxTokens };
-      if (useJsonFormat) body.response_format = { type: 'json_object' };
-
-      const res = await fetchOpenRouter(apiKey, model, body, timeoutMs);
-
-      if (!res.ok) {
-        const detail = extractErrorMessage(res) || res.error || '';
-        if (res.status === 401 || res.status === 403) {
-          return { data: null, status: res.status, error: 'Pengesahan OpenRouter gagal.', failures };
-        }
-        if (res.status === 400 && useJsonFormat) {
-          useJsonFormat = false;
-          failures.push(`${model}: HTTP 400 (response_format tidak disokong, cuba semula tanpanya)`);
-          continue;
-        }
-        failures.push(`${model}: HTTP ${res.status}${detail ? ` (${detail})` : ''}`);
-        break;
-      }
-
-      const content = extractContent(res.data);
-      if (!content) {
-        failures.push(`${model}: respons kandungan kosong`);
-        break;
-      }
-      const parsed = parseJsonLoose(content);
-      if (!parsed) {
-        failures.push(`${model}: JSON tidak dapat dihurai`);
-        break;
+  for (const provider of providers) {
+    for (const model of provider.models) {
+      const result = await callOpenAICompatible({
+        url: provider.url,
+        apiKey: provider.apiKey,
+        model,
+        extraHeaders: provider.extraHeaders,
+        systemInstruction: messages[0].content,
+        userPrompt: messages[1].content
+      });
+      if (!result.data) {
+        lastError = `${provider.name} (${model}): ${result.error}`;
+        continue;
       }
 
       let normalized = null;
-      try { normalized = validate ? validate(parsed) : parsed; } catch (_) { normalized = null; }
-      if (normalized) return { data: normalized, model, status: 200, failures };
-
-      failures.push(`${model}: gagal pengesahan 8 medan wajib`);
-      break;
+      try { normalized = validate ? validate(result.data) : result.data; } catch (_) { normalized = null; }
+      if (normalized) return { data: normalized };
+      lastError = `${provider.name} (${model}): gagal pengesahan 8 medan wajib`;
     }
   }
 
-  return { data: null, status: 0, error: 'Semua model AI gagal menghasilkan laporan yang sah.', failures };
+  return { data: null, error: 'FUND_REPORT_FAILED', detail: lastError };
 }
 
 /* -------------------- Kontrak 8 medan wajib -------------------- */
@@ -399,7 +422,11 @@ async function handleRequest(request, env) {
     return new Response(null, { status: 204, headers: corsHeaders(origin) });
   }
   if (request.method === 'GET') {
-    return jsonResponse({ ok: true, service: 'worldlife-fund-report', models: resolveModels(env) }, 200, origin);
+    return jsonResponse({
+      ok: true,
+      service: 'worldlife-fund-report',
+      models: resolveProviders(env).flatMap(provider => provider.models)
+    }, 200, origin);
   }
   if (request.method !== 'POST') {
     return jsonResponse({ error: 'Kaedah tidak dibenarkan. Guna POST.' }, 405, origin);
@@ -417,16 +444,16 @@ async function handleRequest(request, env) {
     return jsonResponse({ error: 'Payload mesti objek JSON.' }, 400, origin);
   }
 
-  const apiKey = String(env.OPENROUTER_API_KEY || '').trim();
-  if (!apiKey) {
-    return jsonResponse({ error: 'OPENROUTER_API_KEY belum ditetapkan pada Worker.' }, 500, origin);
+  const providers = resolveProviders(env);
+  if (!providers.some(provider => provider.apiKey)) {
+    return jsonResponse({ error: 'MISSING_API_KEY' }, 500, origin);
   }
 
   const options = buildFundReportMessages(payload);
-  const result = await generateValidatedJson(env, apiKey, options);
+  const result = await generateValidatedJson(env, options);
   if (!result.data) {
-    console.warn('[worldlife-fund-report] gagal:', result.error, result.failures);
-    return jsonResponse({ error: result.error || 'Laporan AI gagal dijana.' }, 502, origin);
+    console.warn('[worldlife-fund-report] gagal:', result.error, result.detail);
+    return jsonResponse({ error: 'FUND_REPORT_FAILED', detail: result.detail }, 502, origin);
   }
   return jsonResponse(result.data, 200, origin);
 }

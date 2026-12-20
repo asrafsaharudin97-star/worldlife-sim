@@ -7,7 +7,7 @@ window.AINarrator = {
   ENDPOINT: 'https://worldlife-ai.asraf-saharudin97.workers.dev/',
   STORAGE_KEY: 'wl_ai_enabled',
   COOLDOWN_MS: 2500,
-  TIMEOUT_MS: 6500,
+  TIMEOUT_MS: 15000,
   _lastCallTime: 0,
   _recentAiHistory: [],
   _lastSceneAngle: null,
